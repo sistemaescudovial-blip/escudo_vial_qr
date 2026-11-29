@@ -122,11 +122,10 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
         setOtherHealthNote(h.otherHealthNote || '');
 
         if (Array.isArray(h.emergencyContacts) && h.emergencyContacts.length > 0) {
-          const filled = [0, 1, 2].map(idx => ({
+          setEmergencyContacts([0, 1, 2].map(idx => ({
             name: h.emergencyContacts[idx]?.name || '',
             phone: h.emergencyContacts[idx]?.phone || ''
-          }));
-          setEmergencyContacts(filled);
+          })));
         } else {
           setEmergencyContacts(EMPTY_CONTACTS);
         }
@@ -251,7 +250,6 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
       }}
     >
       <div className="bg-white rounded-3xl p-5 w-full max-w-lg flex flex-col shadow-2xl relative border border-teal-100 max-h-[92vh] overflow-y-auto animate-in zoom-in-95 duration-200">
-        {/* Botón Cerrar X */}
         <button
           type="button"
           aria-label="Cerrar modal"
@@ -262,9 +260,7 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
         </button>
 
         {view === 'form' ? (
-          /* VISTA 1: Formulario Completo de Vinculación */
           <div className="flex flex-col w-full">
-            {/* Cabecera del Modal Activa tu QR */}
             <div className="flex items-start gap-3.5 pr-8">
               <div className="w-12 h-12 rounded-2xl bg-teal-50 text-[#00A896] flex items-center justify-center shrink-0 shadow-sm border border-teal-100">
                 <span className="material-symbols-outlined text-[28px]">qr_code_scanner</span>
@@ -287,9 +283,7 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
             </p>
 
             <form onSubmit={handleSubmit} className="flex flex-col gap-4 mt-4 text-left">
-              {/* ============================================================
-                  SECCIÓN 1: DATOS PERSONALES Y DE CONTACTO
-                 ============================================================ */}
+              {/* SECCIÓN 1: DATOS PERSONALES Y DE CONTACTO */}
               <div className="bg-purple-50/50 border border-purple-100 rounded-2xl p-3.5 space-y-3.5">
                 <div className="flex items-center gap-2 border-b border-purple-100 pb-2">
                   <span className="material-symbols-outlined text-[18px] text-[#532C8C]">person_pin</span>
@@ -418,7 +412,7 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
                   </select>
                 </div>
 
-                {/* 5. Teléfono de contacto */}
+                {/* 5. Teléfono */}
                 <div className="space-y-1.5">
                   <label className="text-[12px] font-bold text-slate-800 block" htmlFor="qrPhoneInput">
                     <span className="text-rose-500">*</span> 5. Número de teléfono de contacto
@@ -445,7 +439,7 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
                   </div>
                 </div>
 
-                {/* 6. Correo electrónico */}
+                {/* 6. Correo */}
                 <div className="space-y-1.5">
                   <label className="text-[12px] font-bold text-slate-800 block" htmlFor="qrEmailInput">
                     <span className="text-rose-500">*</span> 6. Correo electrónico de contacto
@@ -462,9 +456,7 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
                 </div>
               </div>
 
-              {/* ============================================================
-                  SECCIÓN 2: DECLARACIÓN DE SALUD
-                 ============================================================ */}
+              {/* SECCIÓN 2: DECLARACIÓN DE SALUD */}
               <div className="bg-teal-50/40 border border-teal-100 rounded-2xl p-3.5 space-y-3.5">
                 <div className="flex items-center gap-2 border-b border-teal-100 pb-2">
                   <span className="material-symbols-outlined text-[18px] text-[#00A896]">medical_information</span>
@@ -473,7 +465,7 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
                   </h4>
                 </div>
 
-                {/* 7. Enfermedades persistentes o crónicas */}
+                {/* 7. Enfermedades */}
                 <div className="space-y-1.5">
                   <label className="text-[12px] font-bold text-slate-800 block">
                     <span className="text-rose-500">*</span> 7. ¿Qué enfermedades persistentes o crónicas le han diagnosticado?
@@ -546,7 +538,7 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
                   </div>
                 </div>
 
-                {/* 10. Detalle de cirugías */}
+                {/* 10. Detalle cirugías */}
                 <div className="space-y-1.5">
                   <label className="text-[12px] font-bold text-slate-800 block">
                     10. Indique qué cirugía o cirugías tuvo y, si lo recuerda, el año aproximado
@@ -589,7 +581,7 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
                   </div>
                 </div>
 
-                {/* 12. Nombre y motivo de medicamentos */}
+                {/* 12. Nombre medicamentos */}
                 <div className="space-y-1.5">
                   <label className="text-[12px] font-bold text-slate-800 block">
                     12. Indique el nombre de los medicamentos y el motivo por el que los utiliza
@@ -654,9 +646,7 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
                 </div>
               </div>
 
-              {/* ============================================================
-                  SECCIÓN 3: CONTACTOS DE EMERGENCIA (OPCIONAL - 3 OPCIONES)
-                 ============================================================ */}
+              {/* SECCIÓN 3: CONTACTOS DE EMERGENCIA (OPCIONAL - 3 OPCIONES) */}
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between border-b border-slate-200 pb-2">
                   <div className="flex items-center gap-1.5">
@@ -696,7 +686,6 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
                 </div>
               )}
 
-              {/* Botón CONTINUAR Y ACTIVAR */}
               <button
                 type="submit"
                 disabled={loading}
@@ -717,14 +706,12 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
               </button>
             </form>
 
-            {/* Footer con Aviso de Protección de Datos */}
             <div className="mt-2 pt-2.5 border-t border-slate-100 flex items-center justify-center gap-1.5 text-slate-400 text-[11px] text-center leading-tight">
               <span className="material-symbols-outlined text-[14px] text-slate-500 shrink-0">lock</span>
               <span>Tus datos están protegidos y vinculados a tu código SKU oficial de Escudo Vial.</span>
             </div>
           </div>
         ) : (
-          /* VISTA 2: Confirmación y Éxito de Activación */
           <div className="flex flex-col items-center text-center w-full py-2">
             <div className="relative flex items-center justify-center w-20 h-20 mb-3">
               <div className="absolute inset-0 rounded-full bg-teal-100 animate-ping opacity-60" />
