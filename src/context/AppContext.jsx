@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { INITIAL_QRS, INITIAL_EMERGENCIES, INITIAL_REPORTS } from '../data/mockData';
 import { getDeviceLocation } from '../utils/geoUtils';
-import { sendOperatorPushAlert } from '../utils/pushAlert';
 import {
   supabase,
   isSupabaseConfigured,
@@ -146,25 +145,6 @@ export function AppProvider({ children }) {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [unreadAlert, setUnreadAlert] = useState(null);
   const [currentLocation, setCurrentLocation] = useState(null);
-  const [adminUsername, setAdminUsername] = useState(() => {
-    return localStorage.getItem('ev_admin_user') || 'Operador Alpha';
-  });
-  const [adminPassword, setAdminPassword] = useState(() => {
-    return localStorage.getItem('ev_admin_pass') || '12345';
-  });
-
-  const updateAdminCredentials = (newUser, newPass) => {
-    if (newUser) {
-      setAdminUsername(newUser);
-      localStorage.setItem('ev_admin_user', newUser);
-    }
-    if (newPass) {
-      setAdminPassword(newPass);
-      localStorage.setItem('ev_admin_pass', newPass);
-    }
-    return true;
-  };
-
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(() => {
     return localStorage.getItem('ev_admin_auth') === 'true';
   });
@@ -274,6 +254,11 @@ export function AppProvider({ children }) {
           savePrintedSkusMap(printedMap);
           setQrList(deduped);
           localStorage.setItem('ev_qr_list', JSON.stringify(deduped));
+        } else if (qrsRes.data && qrsRes.data.length === 0) {
+          // Si la base de datos está explícitamente vacía (limpia), vaciar la lista local
+          savePrintedSkusMap({});
+          setQrList([]);
+          localStorage.setItem('ev_qr_list', JSON.stringify([]));
         }
       }).catch(err => {
         console.warn("Error cargando datos de Supabase:", err);
@@ -293,20 +278,14 @@ export function AppProvider({ children }) {
             setEmergencies(prev => prev.map(e => {
               if (e.id === updated.id) {
                 if (Array.isArray(updated.notes) && updated.notes.length > (e.notes?.length || 0)) {
-                  const latestNote = updated.notes[0];
-                  if (latestNote?.text?.includes('Alerta S.O.S') || updated.status === 'critico') {
-                    setUnreadAlert(updated);
-                    playEmergencyAudio();
-                  } else {
-                    playChatAudio();
-                  }
+                  playChatAudio();
                 }
                 return updated;
               }
               return e;
             }));
-            // Alertar como nueva o reiterada si el estatus es 'critico'
-            if (updated.status === 'critico') {
+            // SÓLO alertar como nueva si el estatus cambió de otro estado a 'critico' (reapertura)
+            if (payload.old && payload.old.status && payload.old.status !== 'critico' && updated.status === 'critico') {
               setUnreadAlert(updated);
               playEmergencyAudio();
             }
@@ -411,16 +390,12 @@ export function AppProvider({ children }) {
       channel = new BroadcastChannel('escudo_vial_sync');
       channel.onmessage = (event) => {
         const { type, data } = event.data;
-        if (type === 'NEW_EMERGENCY' || type === 'REITERATE_EMERGENCY') {
+        if (type === 'NEW_EMERGENCY') {
           setEmergencies(prev => [data, ...prev.filter(e => e.id !== data.id)]);
           setUnreadAlert(data);
           playEmergencyAudio();
         } else if (type === 'UPDATE_EMERGENCY') {
           setEmergencies(prev => prev.map(e => e.id === data.id ? data : e));
-          if (data.status === 'critico') {
-            setUnreadAlert(data);
-            playEmergencyAudio();
-          }
         } else if (type === 'NEW_REPORT') {
           setReports(prev => [data, ...prev.filter(r => r.id !== data.id)]);
         } else if (type === 'UPDATE_QR') {
@@ -527,7 +502,7 @@ export function AppProvider({ children }) {
     // Sincronización transparente con Supabase en la Nube
     if (isSupabaseConfigured && supabase) {
       try {
-        if (type === 'NEW_EMERGENCY' || type === 'UPDATE_EMERGENCY' || type === 'REITERATE_EMERGENCY') {
+        if (type === 'NEW_EMERGENCY' || type === 'UPDATE_EMERGENCY') {
           const dbEmg = mapEmergencyToDb(payload);
           if (dbEmg) supabase.from('emergencies').upsert(dbEmg).then(null, (e) => console.warn('Supabase emg error:', e));
         } else if (type === 'DELETE_EMERGENCY') {
@@ -585,12 +560,11 @@ export function AppProvider({ children }) {
       const existingNotes = Array.isArray(existingActive.notes) ? existingActive.notes : [];
       const updatedEmergency = {
         ...existingActive,
-        status: 'critico',
         location: locationData,
         notes: [
           {
             time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            text: `Alerta S.O.S reiterada por ${reporterType === 'titular' ? 'el conductor titular' : 'un testigo'} en ${locationData.address}`
+            text: `⚠️ Alerta S.O.S reiterada por el usuario en ${locationData.address}`
           },
           ...existingNotes
         ]
@@ -609,8 +583,7 @@ export function AppProvider({ children }) {
         }
       }
 
-      syncServer('REITERATE_EMERGENCY', updatedEmergency);
-      sendOperatorPushAlert(updatedEmergency, true);
+      syncServer('UPDATE_EMERGENCY', updatedEmergency);
       return updatedEmergency;
     }
 
@@ -653,7 +626,6 @@ export function AppProvider({ children }) {
     }
 
     syncServer('NEW_EMERGENCY', newEmergency);
-    sendOperatorPushAlert(newEmergency, false);
 
     setQrList(prev => prev.map(q => {
       if (q?.sku && q.sku.toUpperCase() === targetSku) {
@@ -689,7 +661,36 @@ export function AppProvider({ children }) {
   };
 
   // 2. ACTIVAR QR
-  const activateQr = async ({ sku, cedula, phone, name = "Usuario Escudo Vial", vehicle = "Vehículo Particular", plate = "AA111XX", bloodType = "O+", emergencyContact = "" }) => {
+  const activateQr = async (payload) => {
+    const {
+      sku,
+      phone,
+      name = "Usuario Escudo Vial",
+      firstName = "",
+      lastName1 = "",
+      lastName2 = "",
+      ageGroup = "",
+      customAge = "",
+      gender = "",
+      occupation = "",
+      phoneCountry = "+58",
+      email = "",
+      chronicDiseases = [],
+      otherDiseaseDetail = "",
+      hadSurgery = "",
+      surgeryDetail = "",
+      takesChronicMeds = "",
+      chronicMedsDetail = "",
+      heightCm = "",
+      weightKg = "",
+      otherHealthNote = "",
+      emergencyContacts = [],
+      cedula = "",
+      vehicle = "",
+      plate = "",
+      bloodType = "",
+      emergencyContact = ""
+    } = payload;
     const targetSku = (sku || activeSku).replace(/[#-]/g, '').toUpperCase();
     let locationData = null;
     try {
@@ -698,6 +699,50 @@ export function AppProvider({ children }) {
     } catch {
       // Ignorar
     }
+
+    const fullName = name && name !== "Usuario Escudo Vial"
+      ? name
+      : [firstName, lastName1, lastName2].filter(Boolean).join(' ').trim() || "Usuario Escudo Vial";
+
+    const validContacts = Array.isArray(emergencyContacts)
+      ? emergencyContacts.filter(c => (c.name || '').trim() || (c.phone || '').trim())
+      : [];
+
+    const firstEmergency = validContacts[0] || {};
+    const fullPhone = phoneCountry && phone && !String(phone).startsWith('+')
+      ? `${phoneCountry} ${phone}`.trim()
+      : (phone || '');
+
+    const holderPayload = {
+      name: fullName,
+      firstName,
+      lastName1,
+      lastName2,
+      ageGroup,
+      customAge,
+      gender,
+      occupation,
+      phoneCountry,
+      phone: fullPhone,
+      email,
+      chronicDiseases,
+      otherDiseaseDetail,
+      hadSurgery,
+      surgeryDetail,
+      takesChronicMeds,
+      chronicMedsDetail,
+      heightCm,
+      weightKg,
+      otherHealthNote,
+      emergencyContacts: validContacts,
+      cedula,
+      vehicle,
+      plate,
+      bloodType,
+      emergencyContactName: firstEmergency.name || emergencyContact || "",
+      emergencyContactPhone: firstEmergency.phone || "",
+      insurancePolicy: `Póliza Escudo Vial 24/7 #${targetSku}`
+    };
 
     let updatedObj = null;
 
@@ -714,16 +759,8 @@ export function AppProvider({ children }) {
               scansCount: (q.scansCount || 0) + 1,
               lastLocation: locationData || q.lastLocation,
               holder: {
-                name: name || q.holder?.name,
-                cedula: cedula || q.holder?.cedula,
-                phone: phone || q.holder?.phone,
-                vehicle: vehicle || q.holder?.vehicle,
-                plate: plate || q.holder?.plate,
-                color: q.holder?.color || "No especificado",
-                bloodType: bloodType || q.holder?.bloodType || "O+",
-                emergencyContactName: emergencyContact || q.holder?.emergencyContactName || "Contacto Familiar",
-                emergencyContactPhone: phone,
-                insurancePolicy: `Póliza Escudo Vial 24/7 #${targetSku}`
+                ...q.holder,
+                ...holderPayload
               }
             };
             return updatedObj;
@@ -738,18 +775,7 @@ export function AppProvider({ children }) {
           activatedAt: new Date().toISOString(),
           scansCount: 1,
           lastLocation: locationData,
-          holder: {
-            name,
-            cedula,
-            phone,
-            vehicle,
-            plate,
-            color: "Gris",
-            bloodType,
-            emergencyContactName: emergencyContact || "Contacto Familiar",
-            emergencyContactPhone: phone,
-            insurancePolicy: `Póliza Escudo Vial 24/7 #${targetSku}`
-          }
+          holder: holderPayload
         };
         return [updatedObj, ...prev];
       }
@@ -851,13 +877,10 @@ export function AppProvider({ children }) {
   };
 
   // 4. GENERACIÓN DE QRS POR LOTE (BATCH GENERATOR)
-  const createBatchQrs = async (count = 10, prefix = 'EV', vehicleCategory = 'Auto', batchDescription = '') => {
+  const createBatchQrs = async (count = 10, prefix = 'EV', vehicleCategory = 'Auto') => {
     const newItems = [];
     const existingSkus = new Set(qrList.map(q => q.sku.toUpperCase()));
     const cleanPrefix = (prefix || 'EV').replace(/[#-]/g, '').toUpperCase();
-    const nowIso = new Date().toISOString();
-    const batchId = `LOTE-${String(Date.now()).slice(-6)}`;
-    const cleanDescription = (batchDescription || '').trim();
 
     for (let i = 1; i <= count; i++) {
       let candidateSku = '';
@@ -883,9 +906,6 @@ export function AppProvider({ children }) {
         category: vehicleCategory,
         holder: null,
         activatedAt: null,
-        createdAt: nowIso,
-        batchId,
-        batchDescription: cleanDescription,
         scansCount: 0,
         lastLocation: null,
         isPrinted: false,
@@ -1043,7 +1063,6 @@ export function AppProvider({ children }) {
       category: category || 'Auto',
       holder: null,
       activatedAt: null,
-      createdAt: new Date().toISOString(),
       scansCount: 0,
       lastLocation: null,
       isPrinted: false,
@@ -1156,8 +1175,8 @@ export function AppProvider({ children }) {
       skuSet.forEach(async (cleanSku) => {
         try {
           const item = qrList.find(q => q.sku.toUpperCase() === cleanSku);
-          const dbItem = mapQrToDb({ ...(item || { sku: cleanSku }), isPrinted: true, printedAt: now });
-          await supabase.from('qrs').update({ holder: dbItem?.holder || null }).eq('sku', cleanSku);
+          const holderData = { ...(item?.holder || {}), isPrinted: true, printedAt: now };
+          await supabase.from('qrs').update({ holder: holderData }).eq('sku', cleanSku);
         } catch (err) {
           console.warn(`Error actualizando estado impreso de ${cleanSku} en Supabase:`, err);
         }
@@ -1187,8 +1206,7 @@ export function AppProvider({ children }) {
       skuSet.forEach(async (cleanSku) => {
         try {
           const item = qrList.find(q => q.sku.toUpperCase() === cleanSku);
-          const dbItem = mapQrToDb({ ...(item || { sku: cleanSku }), isPrinted: false, printedAt: null });
-          const holderData = dbItem?.holder ? { ...dbItem.holder } : {};
+          const holderData = { ...(item?.holder || {}) };
           delete holderData.isPrinted;
           delete holderData.printedAt;
           const finalHolder = Object.keys(holderData).length > 0 ? holderData : null;
@@ -1229,15 +1247,13 @@ export function AppProvider({ children }) {
       (async () => {
         try {
           const item = qrList.find(q => q.sku.toUpperCase() === clean);
-          const dbItem = mapQrToDb({
-            ...(item || { sku: clean }),
-            isPrinted: !isCurrentlyPrinted,
-            printedAt: !isCurrentlyPrinted ? now : null
-          });
-          const holderData = dbItem?.holder ? { ...dbItem.holder } : {};
+          const holderData = { ...(item?.holder || {}) };
           if (isCurrentlyPrinted) {
             delete holderData.isPrinted;
             delete holderData.printedAt;
+          } else {
+            holderData.isPrinted = true;
+            holderData.printedAt = now;
           }
           const finalHolder = Object.keys(holderData).length > 0 ? holderData : null;
           await supabase.from('qrs').update({ holder: finalHolder }).eq('sku', clean);
@@ -1273,9 +1289,6 @@ export function AppProvider({ children }) {
         unreadAlert,
         setUnreadAlert,
         isAdminAuthenticated,
-        adminUsername,
-        adminPassword,
-        updateAdminCredentials,
         loginAdmin,
         logoutAdmin,
         triggerSos,

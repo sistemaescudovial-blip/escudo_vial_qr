@@ -26,38 +26,18 @@ export const supabase = isSupabaseConfigured
 
 export function mapQrFromDb(row) {
   if (!row) return null;
-  const rawHolder = row.holder && typeof row.holder === 'object' ? { ...row.holder } : null;
-  const isPrinted = Boolean(rawHolder?.isPrinted);
-  const printedAt = rawHolder?.printedAt || null;
-  const batchId = rawHolder?.batchId || null;
-  const batchDescription = rawHolder?.batchDescription || '';
-  const createdAt = rawHolder?.createdAt || row.created_at || null;
-
-  let cleanHolder = null;
-  if (rawHolder) {
-    delete rawHolder.isPrinted;
-    delete rawHolder.printedAt;
-    delete rawHolder.batchId;
-    delete rawHolder.batchDescription;
-    delete rawHolder.createdAt;
-    if (Object.keys(rawHolder).length > 0) {
-      cleanHolder = rawHolder;
-    }
-  }
-
+  const isPrinted = Boolean(row.holder?.isPrinted);
+  const printedAt = row.holder?.printedAt || null;
   return {
     sku: row.sku,
     category: row.category || 'Auto',
     status: row.status || 'inactive',
     scansCount: row.scans_count || 0,
     activatedAt: row.activated_at || null,
-    holder: cleanHolder,
+    holder: row.holder || null,
     lastLocation: row.last_location || null,
     isPrinted,
-    printedAt,
-    batchId,
-    batchDescription,
-    createdAt
+    printedAt
   };
 }
 
@@ -68,10 +48,6 @@ export function mapQrToDb(qr) {
     holderData.isPrinted = Boolean(qr.isPrinted);
     holderData.printedAt = qr.printedAt || null;
   }
-  if (qr.batchId) holderData.batchId = qr.batchId;
-  if (qr.batchDescription) holderData.batchDescription = qr.batchDescription;
-  if (qr.createdAt) holderData.createdAt = qr.createdAt;
-
   return {
     sku: qr.sku,
     category: qr.category || 'Auto',
