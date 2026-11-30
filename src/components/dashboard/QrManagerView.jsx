@@ -7,6 +7,7 @@ import {
   exportBatchOfficialByFormat,
   DEFAULT_CANVAS_CONFIG,
   OFFICIAL_TEMPLATE_ASPECT,
+  OFFICIAL_TEMPLATE_ASPECT_3,
   calculateCanvasRollLayout,
   exportCanvasRollPdf,
   exportCanvasRollSvg
@@ -120,13 +121,31 @@ export default function QrManagerView({ searchQuery = '' }) {
     setTemplateHeightInput(formatTemplateMeasure(printConfig.templateHeightMm, nextUnit));
   };
 
+  const getActiveAspect = (variant = printConfig.templateVariant) =>
+    variant === '3-stickers' ? OFFICIAL_TEMPLATE_ASPECT_3 : OFFICIAL_TEMPLATE_ASPECT;
+
+  const handleTemplateVariantChange = (nextVariant) => {
+    if (nextVariant === printConfig.templateVariant) return;
+    const widthMm = printConfig.templateWidthMm || 45;
+    const aspect = getActiveAspect(nextVariant);
+    const heightMm = Math.round((widthMm / aspect) * 10) / 10;
+    setPrintConfig(prev => ({
+      ...prev,
+      templateVariant: nextVariant,
+      templateWidthMm: widthMm,
+      templateHeightMm: heightMm
+    }));
+    setTemplateWidthInput(formatTemplateMeasure(widthMm, templateUnit));
+    setTemplateHeightInput(formatTemplateMeasure(heightMm, templateUnit));
+  };
+
   const handleTemplateWidthChange = (rawVal) => {
     setTemplateWidthInput(rawVal);
     const parsed = parseFloat(rawVal);
     if (!Number.isFinite(parsed) || parsed <= 0) return;
     const rawMm = templateUnit === 'cm' ? parsed * 10 : parsed;
     const widthMm = Math.round(Math.max(15, Math.min(300, rawMm)) * 10) / 10;
-    const heightMm = Math.round((widthMm / OFFICIAL_TEMPLATE_ASPECT) * 10) / 10;
+    const heightMm = Math.round((widthMm / getActiveAspect()) * 10) / 10;
     setPrintConfig(prev => ({ ...prev, templateWidthMm: widthMm, templateHeightMm: heightMm }));
     setTemplateHeightInput(formatTemplateMeasure(heightMm, templateUnit));
   };
@@ -137,15 +156,16 @@ export default function QrManagerView({ searchQuery = '' }) {
     if (!Number.isFinite(parsed) || parsed <= 0) return;
     const rawMm = templateUnit === 'cm' ? parsed * 10 : parsed;
     const heightMm = Math.round(Math.max(40, Math.min(900, rawMm)) * 10) / 10;
-    const widthMm = Math.round((heightMm * OFFICIAL_TEMPLATE_ASPECT) * 10) / 10;
+    const widthMm = Math.round((heightMm * getActiveAspect()) * 10) / 10;
     setPrintConfig(prev => ({ ...prev, templateWidthMm: widthMm, templateHeightMm: heightMm }));
     setTemplateWidthInput(formatTemplateMeasure(widthMm, templateUnit));
   };
 
   const handleResetTemplateSize = () => {
-    setPrintConfig(prev => ({ ...prev, templateWidthMm: 45, templateHeightMm: 130 }));
+    const defaultH = printConfig.templateVariant === '3-stickers' ? 187.2 : 130;
+    setPrintConfig(prev => ({ ...prev, templateWidthMm: 45, templateHeightMm: defaultH }));
     setTemplateWidthInput(formatTemplateMeasure(45, templateUnit));
-    setTemplateHeightInput(formatTemplateMeasure(130, templateUnit));
+    setTemplateHeightInput(formatTemplateMeasure(defaultH, templateUnit));
   };
 
   const rawPreviewW = printConfig.templateWidthMm * 2.9;
@@ -1481,6 +1501,34 @@ export default function QrManagerView({ searchQuery = '' }) {
                     </span>
                   </div>
 
+                  {/* Selector de Formato de Plantilla: 2 Stickers vs 3 Stickers */}
+                  <div className="bg-white p-1.5 rounded-xl border border-slate-200/80">
+                    <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl">
+                      <button
+                        type="button"
+                        onClick={() => handleTemplateVariantChange('2-stickers')}
+                        className={`py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                          (printConfig.templateVariant || '2-stickers') === '2-stickers'
+                            ? 'bg-[#4B2C84] text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        2 Stickers (1 Peq + 1 Gde)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTemplateVariantChange('3-stickers')}
+                        className={`py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                          printConfig.templateVariant === '3-stickers'
+                            ? 'bg-[#4B2C84] text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        3 Stickers (1 Peq + 2 Gdes)
+                      </button>
+                    </div>
+                  </div>
+
                   {/* Opción Con QR / Sin QR */}
                   <div className="bg-white p-1.5 rounded-xl border border-slate-200/80">
                     <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl">
@@ -1520,7 +1568,7 @@ export default function QrManagerView({ searchQuery = '' }) {
                         onClick={handleResetTemplateSize}
                         className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
                       >
-                        Restablecer (45 × 130 mm)
+                        Restablecer (45 × {printConfig.templateVariant === '3-stickers' ? '187.2' : '130'} mm)
                       </button>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">

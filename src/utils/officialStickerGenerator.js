@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 import JSZip from 'jszip';
 import { jsPDF } from 'jspdf';
 import rawTemplateSvg from '../assets/sticker_template.svg?raw';
+import rawTemplateSvg3 from '../assets/sticker_template_3.svg?raw';
 
 /**
  * Genera el string de comandos SVG (d="") para un código QR
@@ -24,21 +25,24 @@ function generateQrPath(modules, targetX, targetY, targetSize) {
 }
 
 export const DEFAULT_PRINT_CONFIG = {
-  cutExternal: true,     // Trazo fucsia perimetral exterior (45x130mm base)
-  cutInternal: true,     // Trazos fucsia interiores (ambos stickers)
+  cutExternal: true,     // Trazo fucsia perimetral exterior
+  cutInternal: true,     // Trazos fucsia interiores (stickers)
   showBatchCode: true,   // Texto vertical de lote (L1C0)
   batchCodeText: 'L1C',  // Texto personalizado del lote
   includeQr: true,       // Incluir los códigos QR y sus SKUs alfanuméricos
+  templateVariant: '2-stickers', // '2-stickers' (1 peq + 1 gde) | '3-stickers' (1 peq + 2 gdes)
   templateWidthMm: 45,   // Ancho físico oficial (mm)
   templateHeightMm: 130, // Alto físico oficial (mm)
 };
 
 export const OFFICIAL_TEMPLATE_ASPECT = 45 / 130;
+export const OFFICIAL_TEMPLATE_ASPECT_3 = 45 / 187.2;
 
 /**
- * Resuelve medidas exactas de la plantilla oficial manteniendo la proporción 45:130
+ * Resuelve medidas exactas de la plantilla oficial manteniendo la proporción según la variante
  */
 export function resolveTemplateDimensionsMm(printConfig = {}) {
+  const isThree = printConfig.templateVariant === '3-stickers';
   const rawW = Number(printConfig.templateWidthMm);
   const rawH = Number(printConfig.templateHeightMm);
 
@@ -48,7 +52,7 @@ export function resolveTemplateDimensionsMm(printConfig = {}) {
       heightMm: Math.round(Math.max(40, Math.min(900, rawH)) * 10) / 10
     };
   }
-  return { widthMm: 45, heightMm: 130 };
+  return isThree ? { widthMm: 45, heightMm: 187.2 } : { widthMm: 45, heightMm: 130 };
 }
 
 function escapeXml(str) {
@@ -64,17 +68,25 @@ function escapeXml(str) {
  */
 export function generateOfficialStickerSvg(sku, targetUrl, printConfig = {}) {
   const config = { ...DEFAULT_PRINT_CONFIG, ...printConfig };
+  const isThree = config.templateVariant === '3-stickers';
   const cleanSku = (sku || 'EV3362VE').replace(/[#-]/g, '').toUpperCase();
   const url = targetUrl || `https://escudo-vial-qr.vercel.app/v/${cleanSku}`;
   const { widthMm, heightMm } = resolveTemplateDimensionsMm(config);
 
-  let svg = rawTemplateSvg;
+  let svg = isThree ? rawTemplateSvg3 : rawTemplateSvg;
 
   // Aplicar dimensiones físicas reales al SVG raíz
-  svg = svg.replace(
-    /width="127\.559px"\s+height="368\.504px"\s+viewBox="0 0 127\.559 368\.504"/,
-    `width="${widthMm}mm" height="${heightMm}mm" viewBox="0 0 127.559 368.504"`
-  );
+  if (isThree) {
+    svg = svg.replace(
+      /width="127\.559px"\s+height="530\.693px"\s+viewBox="0 0 127\.559 530\.693"/,
+      `width="${widthMm}mm" height="${heightMm}mm" viewBox="0 0 127.559 530.693"`
+    );
+  } else {
+    svg = svg.replace(
+      /width="127\.559px"\s+height="368\.504px"\s+viewBox="0 0 127\.559 368\.504"/,
+      `width="${widthMm}mm" height="${heightMm}mm" viewBox="0 0 127.559 368.504"`
+    );
+  }
 
   if (config.includeQr !== false) {
     // Nivel de corrección 'H' (30% de redundancia) para máxima resistencia en intemperie
@@ -86,7 +98,7 @@ export function generateOfficialStickerSvg(sku, targetUrl, printConfig = {}) {
     const topY = 109.398 - topSize / 2;
     const topPath = generateQrPath(qr.modules, topX, topY, topSize);
 
-    // 2. QR Inferior (Principal/Grande): centro (64.356, 248.460), tamaño 54.0 mm/pt
+    // 2. QR Inferior (Principal/Grande, aplica a 1 o 2 grandes): centro (64.356, 248.460), tamaño 54.0 mm/pt
     const btmSize = 54.0;
     const btmX = 64.356 - btmSize / 2;
     const btmY = 248.46 - btmSize / 2;
@@ -98,9 +110,9 @@ export function generateOfficialStickerSvg(sku, targetUrl, printConfig = {}) {
       `<path fill="#000000" d="${topPath}"/>`
     );
 
-    // Reemplazar el dummy path del QR inferior
+    // Reemplazar el dummy path del/los QR inferior(es) (/g para cubrir ambos grandes en plantilla de 3)
     svg = svg.replace(
-      /<path d="M36\.437,221\.745[\s\S]*?z"\/>/,
+      /<path d="M36\.437,221\.745[\s\S]*?z"\/>/g,
       `<path fill="#000000" d="${btmPath}"/>`
     );
 
@@ -110,17 +122,17 @@ export function generateOfficialStickerSvg(sku, targetUrl, printConfig = {}) {
       `<text x="64.356" y="139.3701" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="8.9831" fill="#000000">${cleanSku}</text>`
     );
 
-    // Reemplazar el texto "QR0001" inferior centrando el SKU real
+    // Reemplazar el texto "QR0001" inferior centrando el SKU real (/g para ambos grandes en plantilla de 3)
     svg = svg.replace(
-      /<text transform="matrix\(1 0 0 1 38\.3418 292\.6177\)"[^>]*>QR0001<\/text>/,
+      /<text transform="matrix\(1 0 0 1 38\.3418 292\.6177\)"[^>]*>QR0001<\/text>/g,
       `<text x="64.356" y="292.6177" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="13.2345" fill="#000000">${cleanSku}</text>`
     );
   } else {
     // Modo Sin QR: quitar ambos QR y su SKU alfanumérico emparejado
     svg = svg.replace(/<path d="M45\.403,91\.265[\s\S]*?z"\/>/, '');
-    svg = svg.replace(/<path d="M36\.437,221\.745[\s\S]*?z"\/>/, '');
+    svg = svg.replace(/<path d="M36\.437,221\.745[\s\S]*?z"\/>/g, '');
     svg = svg.replace(/<text transform="matrix\(1 0 0 1 46\.6963 139\.3701\)"[^>]*>QR0001<\/text>/, '');
-    svg = svg.replace(/<text transform="matrix\(1 0 0 1 38\.3418 292\.6177\)"[^>]*>QR0001<\/text>/, '');
+    svg = svg.replace(/<text transform="matrix\(1 0 0 1 38\.3418 292\.6177\)"[^>]*>QR0001<\/text>/g, '');
   }
 
   // --- CONFIGURACIÓN DE IMPRESIÓN Y VECTORES DE CORTE (CutContour) ---
@@ -135,25 +147,26 @@ export function generateOfficialStickerSvg(sku, targetUrl, printConfig = {}) {
   // 1. Vector de corte externo (Contorno perimetral exterior)
   if (config.cutExternal) {
     svg = svg.replace(
-      /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" (d="M118\.138,365\.149[\s\S]*?118\.138,365\.149z")\/>/,
+      /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" (d="M118\.138,(?:365\.149|527\.338)[\s\S]*?118\.138,(?:365\.149|527\.338)z")\/>/,
       `<path id="CutContour_Externo" class="CutContour" fill="none" stroke="#FF00FF" stroke-width="${cutStrokeWidth}" stroke-miterlimit="10" $1/>`
     );
   } else {
     svg = svg.replace(
-      /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" d="M118\.138,365\.149[\s\S]*?118\.138,365\.149z"\/>/,
+      /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" d="M118\.138,(?:365\.149|527\.338)[\s\S]*?118\.138,(?:365\.149|527\.338)z"\/>/,
       ''
     );
   }
 
-  // 2. Vectores de corte internos (Troqueles interiores del sticker superior e inferior)
+  // 2. Vectores de corte internos (Troqueles interiores del sticker superior e inferior/es)
   if (config.cutInternal) {
     svg = svg.replace(
       /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" (d="M89\.632,158\.269[\s\S]*?89\.632,158\.269z")\/>/,
       `<path id="CutContour_Interno_1" class="CutContour" fill="none" stroke="#FF00FF" stroke-width="${cutStrokeWidth}" stroke-miterlimit="10" $1/>`
     );
+    let internoCount = 2;
     svg = svg.replace(
-      /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" (d="M101\.596,320\.458[\s\S]*?101\.596,320\.458z")\/>/,
-      `<path id="CutContour_Interno_2" class="CutContour" fill="none" stroke="#FF00FF" stroke-width="${cutStrokeWidth}" stroke-miterlimit="10" $1/>`
+      /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" (d="M101\.596,320\.458[\s\S]*?101\.596,320\.458z")\/>/g,
+      (_, dAttr) => `<path id="CutContour_Interno_${internoCount++}" class="CutContour" fill="none" stroke="#FF00FF" stroke-width="${cutStrokeWidth}" stroke-miterlimit="10" ${dAttr}/>`
     );
   } else {
     svg = svg.replace(
@@ -161,7 +174,7 @@ export function generateOfficialStickerSvg(sku, targetUrl, printConfig = {}) {
       ''
     );
     svg = svg.replace(
-      /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" d="M101\.596,320\.458[\s\S]*?101\.596,320\.458z"\/>/,
+      /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" d="M101\.596,320\.458[\s\S]*?101\.596,320\.458z"\/>/g,
       ''
     );
   }
@@ -298,6 +311,41 @@ const CUT_CONTOURS_NORMALIZED = {
   }
 };
 
+const CUT_CONTOURS_NORMALIZED_3 = {
+  external: {
+    x: 5.001 / 127.559,
+    y: 3.597 / 530.693,
+    w: 117.979 / 127.559,
+    h: (361.552 + 162.189) / 530.693,
+    rx: 4.842 / 127.559,
+    ry: 5.998 / 530.693
+  },
+  internalTop: {
+    x: 33.756 / 127.559,
+    y: 54.413 / 530.693,
+    w: 61.209 / 127.559,
+    h: 103.856 / 530.693,
+    rx: 5.333 / 127.559,
+    ry: 5.477 / 530.693
+  },
+  internalBottom1: {
+    x: 19.277 / 127.559,
+    y: 167.452 / 530.693,
+    w: 90.176 / 127.559,
+    h: 153.006 / 530.693,
+    rx: 7.857 / 127.559,
+    ry: 8.069 / 530.693
+  },
+  internalBottom2: {
+    x: 19.277 / 127.559,
+    y: (167.452 + 162.189) / 530.693,
+    w: 90.176 / 127.559,
+    h: 153.006 / 530.693,
+    rx: 7.857 / 127.559,
+    ry: 8.069 / 530.693
+  }
+};
+
 /**
  * Registra una tinta directa (Spot Color / Volltonfarbe) llamada exactamente
  * /CutContour en modo CMYK (C:0, M:100, Y:0, K:0) dentro del catálogo /Resources del PDF.
@@ -348,11 +396,21 @@ function drawCutContoursToPdf(doc, originXMm, originYMm, widthMm, heightMm, prin
   const drawInt = Boolean(printConfig.cutInternal);
   if (!drawExt && !drawInt) return;
 
+  const isThree = printConfig.templateVariant === '3-stickers';
   const boxes = [];
-  if (drawExt) boxes.push(CUT_CONTOURS_NORMALIZED.external);
-  if (drawInt) {
-    boxes.push(CUT_CONTOURS_NORMALIZED.internalTop);
-    boxes.push(CUT_CONTOURS_NORMALIZED.internalBottom);
+  if (isThree) {
+    if (drawExt) boxes.push(CUT_CONTOURS_NORMALIZED_3.external);
+    if (drawInt) {
+      boxes.push(CUT_CONTOURS_NORMALIZED_3.internalTop);
+      boxes.push(CUT_CONTOURS_NORMALIZED_3.internalBottom1);
+      boxes.push(CUT_CONTOURS_NORMALIZED_3.internalBottom2);
+    }
+  } else {
+    if (drawExt) boxes.push(CUT_CONTOURS_NORMALIZED.external);
+    if (drawInt) {
+      boxes.push(CUT_CONTOURS_NORMALIZED.internalTop);
+      boxes.push(CUT_CONTOURS_NORMALIZED.internalBottom);
+    }
   }
 
   doc.saveGraphicsState();
@@ -663,10 +721,11 @@ export function generateCanvasRollMasterSvg(qrs, getBaseUrl, canvasConfig = {}, 
   const layout = calculateCanvasRollLayout(canvasConfig, printConfig);
   const { canvasWidthMm, canvasHeightMm, cols, rows, totalStickers, gapXMm, gapYMm, marginMm, offsetX, stickerWidth, stickerHeight } = layout;
 
+  const isThree = printConfig.templateVariant === '3-stickers';
   const widthPt = (canvasWidthMm * 2.834645).toFixed(2);
   const heightPt = (canvasHeightMm * 2.834645).toFixed(2);
   const scaleX = (stickerWidth / 45).toFixed(4);
-  const scaleY = (stickerHeight / 130).toFixed(4);
+  const scaleY = (stickerHeight / (isThree ? 187.2 : 130)).toFixed(4);
 
   let stickersSvgContent = '';
 
