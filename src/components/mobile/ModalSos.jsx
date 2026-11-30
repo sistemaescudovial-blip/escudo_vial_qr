@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { getDeviceLocation } from '../../utils/geoUtils';
 import { compressImageFile, createVoiceRecorder } from '../../utils/mediaUtils';
+import MobileLiveMap from './MobileLiveMap';
 import confetti from 'canvas-confetti';
 import { 
   ShieldAlert, 
@@ -578,6 +579,11 @@ Hola${emergencyContactName && emergencyContactName !== 'Contacto de Emergencia' 
                       </div>
                     </div>
 
+                    {/* Mapa en vivo de ubicación */}
+                    <div className="w-full my-2">
+                      <MobileLiveMap activeIncident={liveEmergency} compact={true} />
+                    </div>
+
                     {/* Botón Destacado: Chat con la Central */}
                     <button
                       type="button"
@@ -711,6 +717,11 @@ Hola${emergencyContactName && emergencyContactName !== 'Contacto de Emergencia' 
                     <p className="text-slate-600 text-[12px] leading-snug mt-1 mb-2">
                       La Torre de Control 24/7 recibió tu señal. Un operador está coordinando la unidad más cercana.
                     </p>
+
+                    {/* Mapa en vivo de ubicación */}
+                    <div className="w-full my-2">
+                      <MobileLiveMap activeIncident={liveEmergency} compact={true} />
+                    </div>
 
                     {/* Compartir por WhatsApp mientras espera */}
                     <a

@@ -13,6 +13,7 @@ import ModalSos from './ModalSos';
 import ModalTelemedicina from './ModalTelemedicina';
 import ModalSofia from './ModalSofia';
 import ModalAfiliacion from './ModalAfiliacion';
+import MobileLiveMap from './MobileLiveMap';
 
 export default function MobileApp({ showSimulatorBar = false }) {
   const { sku: routeSku } = useParams();
@@ -293,6 +294,11 @@ export default function MobileApp({ showSimulatorBar = false }) {
                 onOpenQrModal={() => setIsQrModalOpen(true)}
                 onOpenReportModal={() => setIsReportModalOpen(true)}
               />
+
+              {/* Mapa GPS en Vivo (Gratuito con Leaflet / OpenStreetMap) */}
+              <div className="w-full pb-24">
+                <MobileLiveMap activeIncident={activeIncident} />
+              </div>
             </>
           )}
         </div>
