@@ -26,8 +26,30 @@ import {
   Mic,
   Share2,
   Image as ImageIcon,
-  X
+  X,
+  Loader2
 } from 'lucide-react';
+
+function playIncomingChatSound() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(660, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.09);
+    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.18);
+  } catch {
+    // Ignorar si el navegador bloquea audio automático
+  }
+}
 
 export default function ModalSos({ isOpen, onClose, initialMode = 'prompt' }) {
   const { 
@@ -56,6 +78,8 @@ export default function ModalSos({ isOpen, onClose, initialMode = 'prompt' }) {
   const timerIntervalRef = useRef(null);
   const fileInputRef = useRef(null);
   const chatScrollRef = useRef(null);
+  const chatInputRef = useRef(null);
+  const prevNotesCountRef = useRef(0);
 
   // Obtener en tiempo real la emergencia activa vinculada a este folio o SKU
   const existingActiveEmg = (emergencies || []).find(e => 
@@ -81,18 +105,27 @@ export default function ModalSos({ isOpen, onClose, initialMode = 'prompt' }) {
   // Contar mensajes del chat para badge
   const chatMessagesCount = validNotes.filter(n => n.sender === 'central' || n.sender === 'usuario').length;
 
-  // Auto-scroll al final del chat cuando entran nuevos mensajes
+  // Auto-scroll al final del chat y sonido suave cuando responde la Central
   useEffect(() => {
+    if (validNotes.length > prevNotesCountRef.current && prevNotesCountRef.current > 0) {
+      const latestMsg = validNotes[validNotes.length - 1];
+      if (latestMsg?.sender === 'central') {
+        playIncomingChatSound();
+      }
+    }
+    prevNotesCountRef.current = validNotes.length;
+
     if (activeTab === 'chat' && chatScrollRef.current) {
       chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
     }
   }, [validNotes.length, activeTab]);
 
-  // Al abrir el modal, capturar GPS y mostrar vista correspondiente
+  // Al abrir el modal, capturar GPS y mostrar vista correspondiente (sin reiniciar al recibir mensajes)
   useEffect(() => {
     if (isOpen) {
       setSelectedRole('titular');
       setIsSending(false);
+      prevNotesCountRef.current = validNotes.length;
 
       if (initialMode === 'chat') {
         setIsConfirmed(true);
@@ -126,7 +159,14 @@ export default function ModalSos({ isOpen, onClose, initialMode = 'prompt' }) {
         })
         .catch(() => {});
     }
-  }, [isOpen, initialMode, existingActiveEmg]);
+  }, [isOpen, initialMode]);
+
+  // Mantener sincronizada la referencia de emergencia si aparece después sin reiniciar la pestaña
+  useEffect(() => {
+    if (isOpen && existingActiveEmg && !confirmedEmergency) {
+      setConfirmedEmergency(existingActiveEmg);
+    }
+  }, [isOpen, existingActiveEmg, confirmedEmergency]);
 
   if (!isOpen) return null;
 
@@ -207,7 +247,10 @@ export default function ModalSos({ isOpen, onClose, initialMode = 'prompt' }) {
     if (!targetText || !targetText.trim() || !liveEmergency?.id) return;
     const senderName = currentQr?.holder?.name || (selectedRole === 'titular' ? 'Conductor Titular' : 'Testigo en Vía');
     sendEmergencyChatMessage(liveEmergency.id, targetText.trim(), 'usuario', senderName);
-    setChatMessage('');
+    if (!textToSend) {
+      setChatMessage('');
+      setTimeout(() => chatInputRef.current?.focus(), 10);
+    }
   };
 
   // Manejo de Nota de Voz
@@ -308,7 +351,7 @@ ${window.location.origin}/v/${activeSku || 'EV8842VE'}`;
       }}
     >
       <div 
-        className="bg-white rounded-2xl p-4 sm:p-5 w-full max-w-sm sm:max-w-md flex flex-col items-center shadow-2xl relative border border-slate-200 max-h-[92vh] overflow-hidden animate-in zoom-in-95 duration-200"
+        className="bg-white rounded-2xl p-4 sm:p-5 w-full max-w-sm sm:max-w-md flex flex-col items-center shadow-2xl relative border border-slate-200 max-h-[92dvh] overflow-hidden animate-in zoom-in-95 duration-200"
       >
         {/* Botón Cerrar X Superior */}
         <button
@@ -594,7 +637,7 @@ ${window.location.origin}/v/${activeSku || 'EV8842VE'}`;
               <div className="w-full flex-1 flex flex-col justify-between overflow-hidden bg-slate-50/80 rounded-2xl border border-slate-200 text-left">
                 
                 {/* Cabecera del Chat */}
-                <div className="bg-[#4B2C84] text-white px-3.5 py-2.5 flex items-center justify-between shadow-xs shrink-0">
+                <div className="bg-[#4B2C84] text-white pl-3.5 pr-12 py-2.5 flex items-center justify-between shadow-xs shrink-0">
                   <div className="flex items-center gap-2.5">
                     <button
                       type="button"
@@ -626,7 +669,7 @@ ${window.location.origin}/v/${activeSku || 'EV8842VE'}`;
                 {/* Área de Mensajes con Fotos y Notas de Voz */}
                 <div 
                   ref={chatScrollRef}
-                  className="flex-1 p-3 overflow-y-auto space-y-2.5 max-h-[46vh] min-h-[220px]"
+                  className="flex-1 p-3 overflow-y-auto space-y-2.5 max-h-[54dvh] min-h-[220px]"
                 >
                   {validNotes.length === 0 ? (
                     <div className="text-center text-slate-400 text-xs py-8 italic flex flex-col items-center gap-2">
@@ -681,7 +724,7 @@ ${window.location.origin}/v/${activeSku || 'EV8842VE'}`;
                               )}
                             </div>
                             <span className="text-[9.5px] text-slate-400 font-semibold mt-0.5 px-1">
-                              {msg.time || 'Ahora'} • Tú
+                              {msg.time || 'Ahora'} • Tú ✓
                             </span>
                           </div>
                         );
@@ -799,10 +842,11 @@ ${window.location.origin}/v/${activeSku || 'EV8842VE'}`;
                     <>
                       {/* Campo de Texto */}
                       <input 
+                        ref={chatInputRef}
                         type="text"
                         value={chatMessage}
                         onChange={(e) => setChatMessage(e.target.value)}
-                        placeholder={isUploadingMedia ? "Comprimiendo archivo..." : "Escribe a la central..."}
+                        placeholder={isUploadingMedia ? "Subiendo archivo..." : "Escribe a la central..."}
                         disabled={isUploadingMedia}
                         className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#4B2C84] focus:bg-white transition-all"
                       />
@@ -825,7 +869,7 @@ ${window.location.origin}/v/${activeSku || 'EV8842VE'}`;
                         className="bg-[#00A896] hover:bg-[#008677] disabled:opacity-40 text-white p-2.5 rounded-xl transition-all cursor-pointer shadow-md active:scale-95"
                         title="Enviar mensaje"
                       >
-                        <Send className="w-4 h-4" />
+                        {isUploadingMedia ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                       </button>
                     </>
                   )}
