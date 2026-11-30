@@ -1929,21 +1929,24 @@ export default function QrManagerView({ searchQuery = '' }) {
                               type="number"
                               min="50"
                               max="10000"
-                              step="1"
+                              step="any"
                               placeholder="Ej: 1000 (para 1 metro)"
                               value={canvasConfig.canvasWidthMm ?? ''}
                               onChange={(e) => {
-                                const val = e.target.value === '' ? '' : parseInt(e.target.value, 10);
-                                setCanvasConfig(prev => ({ ...prev, canvasWidthMm: val }));
+                                const raw = e.target.value;
+                                setCanvasConfig(prev => ({ ...prev, canvasWidthMm: raw }));
                               }}
                               onBlur={() => {
-                                if (!canvasConfig.canvasWidthMm || canvasConfig.canvasWidthMm < 50) {
+                                const parsed = parseFloat(canvasConfig.canvasWidthMm);
+                                if (!Number.isFinite(parsed) || parsed < 50) {
                                   setCanvasConfig(prev => ({ ...prev, canvasWidthMm: 1000 }));
+                                } else {
+                                  setCanvasConfig(prev => ({ ...prev, canvasWidthMm: Math.round(parsed * 100) / 100 }));
                                 }
                               }}
-                              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2 font-bold text-sm text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white transition-all text-center"
+                              className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-4 pr-12 py-2 font-bold text-sm text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white transition-all text-center"
                             />
-                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
+                            <span className="absolute right-8 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
                               mm
                             </span>
                           </div>
@@ -1958,13 +1961,14 @@ export default function QrManagerView({ searchQuery = '' }) {
                                   type="number"
                                   min="0"
                                   max="100"
+                                  step="any"
                                   value={canvasConfig.gapXMm ?? ''}
                                   onChange={(e) => {
-                                    const val = e.target.value === '' ? '' : parseInt(e.target.value, 10);
-                                    setCanvasConfig(prev => ({ ...prev, gapXMm: val }));
+                                    setCanvasConfig(prev => ({ ...prev, gapXMm: e.target.value }));
                                   }}
                                   onBlur={() => {
-                                    if (canvasConfig.gapXMm === '') setCanvasConfig(prev => ({ ...prev, gapXMm: 0 }));
+                                    const parsed = parseFloat(canvasConfig.gapXMm);
+                                    setCanvasConfig(prev => ({ ...prev, gapXMm: Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 100) / 100 : 0 }));
                                   }}
                                   className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 font-bold text-xs text-center"
                                 />
@@ -1981,13 +1985,14 @@ export default function QrManagerView({ searchQuery = '' }) {
                                   type="number"
                                   min="0"
                                   max="100"
+                                  step="any"
                                   value={canvasConfig.gapYMm ?? ''}
                                   onChange={(e) => {
-                                    const val = e.target.value === '' ? '' : parseInt(e.target.value, 10);
-                                    setCanvasConfig(prev => ({ ...prev, gapYMm: val }));
+                                    setCanvasConfig(prev => ({ ...prev, gapYMm: e.target.value }));
                                   }}
                                   onBlur={() => {
-                                    if (canvasConfig.gapYMm === '') setCanvasConfig(prev => ({ ...prev, gapYMm: 0 }));
+                                    const parsed = parseFloat(canvasConfig.gapYMm);
+                                    setCanvasConfig(prev => ({ ...prev, gapYMm: Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 100) / 100 : 0 }));
                                   }}
                                   className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 font-bold text-xs text-center"
                                 />
@@ -2004,13 +2009,14 @@ export default function QrManagerView({ searchQuery = '' }) {
                                   type="number"
                                   min="0"
                                   max="100"
+                                  step="any"
                                   value={canvasConfig.marginMm ?? ''}
                                   onChange={(e) => {
-                                    const val = e.target.value === '' ? '' : parseInt(e.target.value, 10);
-                                    setCanvasConfig(prev => ({ ...prev, marginMm: val }));
+                                    setCanvasConfig(prev => ({ ...prev, marginMm: e.target.value }));
                                   }}
                                   onBlur={() => {
-                                    if (canvasConfig.marginMm === '') setCanvasConfig(prev => ({ ...prev, marginMm: 0 }));
+                                    const parsed = parseFloat(canvasConfig.marginMm);
+                                    setCanvasConfig(prev => ({ ...prev, marginMm: Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 100) / 100 : 0 }));
                                   }}
                                   className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 font-bold text-xs text-center"
                                 />
