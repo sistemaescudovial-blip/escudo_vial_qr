@@ -5,7 +5,7 @@ import MobileHeader from './MobileHeader';
 import SosHero from './SosHero';
 import ActionCards from './ActionCards';
 import BottomNav from './BottomNav';
-import { Truck, Radio, ChevronRight, MessageSquare } from 'lucide-react';
+import { Truck, Radio, ChevronRight, MessageSquare, Star } from 'lucide-react';
 
 import ModalActivarQr from './ModalActivarQr';
 import ModalReportar from './ModalReportar';
@@ -45,6 +45,16 @@ export default function MobileApp({ showSimulatorBar = false }) {
   const activeIncident = (emergencies || []).find(e => 
     e.sku?.toUpperCase() === effectiveSku.toUpperCase() && e.status !== 'resuelto'
   );
+
+  // Detectar auxilio recién finalizado sin calificar (últimas 2 horas)
+  const recentUnratedResolved = !activeIncident
+    ? (emergencies || []).find(e =>
+        e.sku?.toUpperCase() === effectiveSku.toUpperCase() &&
+        e.status === 'resuelto' &&
+        !e.location?.rating &&
+        (Date.now() - new Date(e.createdAt || 0).getTime() < 2 * 60 * 60 * 1000)
+      )
+    : null;
 
   // Contar mensajes recibidos de la Central para mostrar globito de no leídos
   const centralMessagesCount = (activeIncident?.notes || []).filter(n => n?.sender === 'central').length;
@@ -181,6 +191,32 @@ export default function MobileApp({ showSimulatorBar = false }) {
                   {cleanSku}
                 </span>
               </div>
+
+              {/* Banner para calificar auxilio recién finalizado */}
+              {!activeIncident && recentUnratedResolved && (
+                <div
+                  onClick={() => {
+                    setSosModalMode('auxilio');
+                    setIsSosModalOpen(true);
+                  }}
+                  className="w-full bg-amber-50 border border-amber-200 p-3 rounded-2xl shadow-xs flex items-center justify-between cursor-pointer transition-all active:scale-[0.99] animate-in fade-in"
+                >
+                  <div className="flex items-center gap-2.5 text-left">
+                    <div className="w-9 h-9 rounded-xl bg-amber-400 text-white flex items-center justify-center shrink-0 shadow-xs">
+                      <Star className="w-5 h-5 fill-white" />
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-900 text-[12.5px] block">
+                        ¡Auxilio {recentUnratedResolved.folio} finalizado!
+                      </span>
+                      <span className="text-[11px] text-amber-800 font-semibold">
+                        Toca aquí para calificar tu atención ⭐
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-amber-700 shrink-0" />
+                </div>
+              )}
 
               {/* Banner de Auxilio Activo en Tiempo Real - Al hacer clic abre el estado del auxilio */}
               {activeIncident && (

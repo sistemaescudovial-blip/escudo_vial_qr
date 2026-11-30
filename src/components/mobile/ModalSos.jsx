@@ -27,7 +27,8 @@ import {
   Share2,
   Image as ImageIcon,
   X,
-  Loader2
+  Loader2,
+  Star
 } from 'lucide-react';
 
 function playIncomingChatSound() {
@@ -58,7 +59,9 @@ export default function ModalSos({ isOpen, onClose, initialMode = 'prompt' }) {
     triggerSos, 
     emergencies, 
     currentLocation,
-    sendEmergencyChatMessage 
+    sendEmergencyChatMessage,
+    typingByEmergency,
+    submitEmergencyRating
   } = useApp();
 
   const [selectedRole, setSelectedRole] = useState('titular');
@@ -75,6 +78,9 @@ export default function ModalSos({ isOpen, onClose, initialMode = 'prompt' }) {
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [isUploadingMedia, setIsUploadingMedia] = useState(false);
   const [isSendingLocation, setIsSendingLocation] = useState(false);
+  const [ratingStars, setRatingStars] = useState(5);
+  const [ratingComment, setRatingComment] = useState('');
+  const [ratingSubmitted, setRatingSubmitted] = useState(false);
   const recorderRef = useRef(null);
   const timerIntervalRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -88,7 +94,13 @@ export default function ModalSos({ isOpen, onClose, initialMode = 'prompt' }) {
     (confirmedEmergency?.folio && e.folio === confirmedEmergency.folio) ||
     (e.sku?.toUpperCase() === (activeSku || '').toUpperCase() && e.status !== 'resuelto')
   );
-  const liveEmergency = existingActiveEmg || confirmedEmergency;
+  const recentResolvedEmg = (emergencies || []).find(e =>
+    e.sku?.toUpperCase() === (activeSku || '').toUpperCase() &&
+    e.status === 'resuelto' &&
+    !e.location?.rating &&
+    (Date.now() - new Date(e.createdAt || 0).getTime() < 2 * 60 * 60 * 1000)
+  );
+  const liveEmergency = existingActiveEmg || confirmedEmergency || (initialMode === 'auxilio' ? recentResolvedEmg : null);
 
   const hasActiveEmergency = Boolean(
     (existingActiveEmg && existingActiveEmg.status !== 'resuelto') ||
@@ -357,18 +369,28 @@ export default function ModalSos({ isOpen, onClose, initialMode = 'prompt' }) {
     onClose();
   };
 
-  // Enlace para compartir en WhatsApp con familiares
+  const lat = liveEmergency?.location?.lat || confirmedEmergency?.location?.lat || currentLocation?.lat || 10.4880;
+  const lng = liveEmergency?.location?.lng || confirmedEmergency?.location?.lng || currentLocation?.lng || -66.8792;
+  const emergencyContactObj = currentQr?.holder?.emergencyContacts?.[0];
+  const rawContactPhone = emergencyContactObj?.phone || currentQr?.holder?.emergencyContactPhone || '';
+  const emergencyContactName = emergencyContactObj?.name || currentQr?.holder?.emergencyContactName || 'Contacto de Emergencia';
+  const cleanDigits = rawContactPhone.replace(/\D/g, '');
+  const formattedWaPhone = cleanDigits.startsWith('04') && cleanDigits.length === 11
+    ? `58${cleanDigits.slice(1)}`
+    : cleanDigits;
+
+  // Enlace para compartir en WhatsApp directamente con el Contacto de Emergencia del titular
   const shareMessageText = `*Aviso de Emergencia - Escudo Vial 24/7*
-Hola familia, tuve un percance con mi vehículo. Ya la Central de Monitoreo coordinó la asistencia.
+Hola${emergencyContactName && emergencyContactName !== 'Contacto de Emergencia' ? ` ${emergencyContactName}` : ''}, tuve un percance con mi vehículo (${currentQr?.holder?.vehicle || 'Vehículo'} ${currentQr?.holder?.plate || ''}). Ya la Central de Monitoreo está coordinando la asistencia.
 
 *Folio de Asistencia:* ${liveEmergency?.folio || confirmedEmergency?.folio || '#SOS-VENEZUELA'}
-*Punto de Encuentro:* ${liveEmergency?.location?.address || confirmedEmergency?.location?.address || 'Ubicación transmitida en vivo'}
-*Estado:* ${liveEmergency?.status === 'en_camino' ? '¡Unidad de Auxilio Vial en Ruta hacia mi posición!' : 'En proceso de coordinación 24/7'}
+*Ubicación actual:* ${liveEmergency?.location?.address || confirmedEmergency?.location?.address || 'Ubicación transmitida en vivo'}
+*Mapa GPS:* https://www.google.com/maps?q=${lat},${lng}
+*Estado:* ${liveEmergency?.status === 'en_camino' ? '¡Unidad de Auxilio Vial en Ruta hacia mi posición!' : 'En proceso de coordinación 24/7'}`;
 
-Pueden ver el estado en vivo y seguir el caso aquí:
-${window.location.origin}/v/${activeSku || 'EV8842VE'}`;
-
-  const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(shareMessageText)}`;
+  const whatsappShareUrl = formattedWaPhone
+    ? `https://wa.me/${formattedWaPhone}?text=${encodeURIComponent(shareMessageText)}`
+    : `https://wa.me/?text=${encodeURIComponent(shareMessageText)}`;
 
   return (
     <div 
@@ -573,19 +595,102 @@ ${window.location.origin}/v/${activeSku || 'EV8842VE'}`;
                       </div>
                       <ChevronRight className="w-5 h-5 text-white/80" />
                     </button>
+
+                    {/* Notificar al Contacto de Emergencia por WhatsApp */}
+                    <a
+                      href={whatsappShareUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full mt-2 bg-[#25D366] hover:bg-[#20bd5a] text-white p-2.5 rounded-2xl flex items-center justify-center gap-2 shadow-sm font-extrabold text-xs transition-colors"
+                    >
+                      <Share2 className="w-4 h-4" />
+                      <span>
+                        {formattedWaPhone
+                          ? `Avisar a ${emergencyContactName} (WhatsApp)`
+                          : 'Avisar a Contacto de Emergencia'}
+                      </span>
+                    </a>
                   </>
                 ) : liveEmergency?.status === 'resuelto' ? (
-                  /* CASO RESUELTO */
+                  /* CASO RESUELTO + ENCUESTA DE 5 ESTRELLAS */
                   <>
-                    <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center my-3 border border-emerald-200 shadow-sm">
-                      <CheckCircle className="w-10 h-10 text-emerald-600" />
+                    <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center my-2 border border-emerald-200 shadow-sm">
+                      <CheckCircle className="w-8 h-8 text-emerald-600" />
                     </div>
                     <h3 className="text-slate-900 font-extrabold text-[19px] tracking-tight uppercase leading-tight">
                       ¡Asistencia Finalizada!
                     </h3>
                     <p className="text-slate-600 text-[12px] leading-snug mt-1 mb-3">
-                      Tu auxilio vial ha sido atendido y marcado como resuelto por la Torre de Control. ¡Conduce con seguridad!
+                      Tu auxilio vial ha sido marcado como resuelto por la Torre de Control.
                     </p>
+
+                    {liveEmergency?.location?.rating || ratingSubmitted ? (
+                      <div className="w-full bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-center">
+                        <div className="flex items-center justify-center gap-1 mb-1">
+                          {[1, 2, 3, 4, 5].map((s) => (
+                            <Star
+                              key={s}
+                              className={`w-5 h-5 ${
+                                s <= (liveEmergency?.location?.rating?.stars || ratingStars)
+                                  ? 'text-amber-400 fill-amber-400'
+                                  : 'text-slate-300'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                        <p className="text-xs font-extrabold text-emerald-800">
+                          ¡Gracias por calificar nuestro servicio!
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleClose}
+                          className="mt-3 w-full bg-[#4B2C84] text-white font-bold text-xs py-2.5 rounded-xl cursor-pointer"
+                        >
+                          Cerrar
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-center">
+                        <p className="text-xs font-extrabold text-slate-800 mb-2">
+                          ¿Cómo calificarías la atención recibida?
+                        </p>
+                        <div className="flex items-center justify-center gap-2 mb-3">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <button
+                              key={star}
+                              type="button"
+                              onClick={() => setRatingStars(star)}
+                              className="p-1 cursor-pointer transition-transform active:scale-90"
+                            >
+                              <Star
+                                className={`w-7 h-7 ${
+                                  star <= ratingStars
+                                    ? 'text-amber-400 fill-amber-400'
+                                    : 'text-slate-300'
+                                }`}
+                              />
+                            </button>
+                          ))}
+                        </div>
+                        <input
+                          type="text"
+                          value={ratingComment}
+                          onChange={(e) => setRatingComment(e.target.value)}
+                          placeholder="Comentario opcional (ej. rápido y amable)..."
+                          className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 mb-2.5 focus:outline-none focus:border-[#4B2C84]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            submitEmergencyRating(liveEmergency.id, ratingStars, ratingComment);
+                            setRatingSubmitted(true);
+                          }}
+                          className="w-full bg-[#16A085] hover:bg-[#138d75] text-white font-extrabold text-xs py-2.5 rounded-xl shadow-sm cursor-pointer transition-colors"
+                        >
+                          Enviar Calificación ({ratingStars}/5 ⭐)
+                        </button>
+                      </div>
+                    )}
                   </>
                 ) : (
                   /* ESPERANDO EN TORRE DE CONTROL (Radar) */
@@ -681,9 +786,10 @@ ${window.location.origin}/v/${activeSku || 'EV8842VE'}`;
                       <h4 className="text-xs font-black tracking-wide leading-tight">
                         Central de Monitoreo 24/7
                       </h4>
-                      <p className="text-[10px] text-emerald-300 flex items-center gap-1 font-semibold leading-none mt-0.5">
-                        
-                        Operador Alpha en línea
+                      <p className={`text-[10px] flex items-center gap-1 font-semibold leading-none mt-0.5 ${
+                        typingByEmergency?.[liveEmergency?.id] ? 'text-amber-300 animate-pulse' : 'text-emerald-300'
+                      }`}>
+                        {typingByEmergency?.[liveEmergency?.id] ? 'Central escribiendo...' : 'Operador Alpha en línea'}
                       </p>
                     </div>
                   </div>

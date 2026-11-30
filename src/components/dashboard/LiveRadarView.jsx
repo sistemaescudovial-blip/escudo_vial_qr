@@ -33,9 +33,12 @@ export default function LiveRadarView({
     emergencies, 
     updateEmergencyStatus, 
     sendEmergencyChatMessage,
+    emitTypingStatus,
     deleteEmergency,
     clearResolvedEmergencies
   } = useApp();
+  
+  const lastTypingSentRef = useRef(0);
   
   const [radarFilter, setRadarFilter] = useState('activas'); // 'activas' | 'todas'
   const [localSelectedId, setLocalSelectedId] = useState(emergencies[0]?.id || null);
@@ -78,6 +81,7 @@ export default function LiveRadarView({
   const handleSendChatMessage = (text) => {
     const textToSend = text || newNoteText;
     if (!textToSend || !textToSend.trim() || !selectedEmergency) return;
+    emitTypingStatus?.(selectedEmergency.id, 'central', false);
     sendEmergencyChatMessage(selectedEmergency.id, textToSend.trim(), 'central', 'Operador Alpha');
     setNewNoteText('');
   };
@@ -681,7 +685,19 @@ export default function LiveRadarView({
                   <input
                     type="text"
                     value={newNoteText}
-                    onChange={(e) => setNewNoteText(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setNewNoteText(val);
+                      if (selectedEmergency?.id && emitTypingStatus) {
+                        const now = Date.now();
+                        if (!val.trim()) {
+                          emitTypingStatus(selectedEmergency.id, 'central', false);
+                        } else if (now - lastTypingSentRef.current > 1500) {
+                          lastTypingSentRef.current = now;
+                          emitTypingStatus(selectedEmergency.id, 'central', true);
+                        }
+                      }
+                    }}
                     placeholder="Escribir mensaje al conductor..."
                     className="flex-1 bg-white border border-slate-200 focus:border-blue-600 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 shadow-xs"
                   />

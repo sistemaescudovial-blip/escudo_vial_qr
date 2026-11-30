@@ -146,6 +146,9 @@ export function AppProvider({ children }) {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [unreadAlert, setUnreadAlert] = useState(null);
   const [currentLocation, setCurrentLocation] = useState(null);
+  const [typingByEmergency, setTypingByEmergency] = useState({});
+  const sbChannelRef = React.useRef(null);
+  const typingTimeoutsRef = React.useRef({});
   const [adminUsername, setAdminUsername] = useState(() => {
     return localStorage.getItem('ev_admin_user') || 'Operador Alpha';
   });
@@ -281,6 +284,19 @@ export function AppProvider({ children }) {
 
       // Suscripción a eventos Realtime de Supabase
       sbChannel = supabase.channel('escudo_vial_cloud_sync')
+        .on('broadcast', { event: 'typing' }, ({ payload }) => {
+          if (!isMounted || !payload?.emergencyId) return;
+          const { emergencyId, isTyping } = payload;
+          setTypingByEmergency(prev => ({ ...prev, [emergencyId]: Boolean(isTyping) }));
+          if (typingTimeoutsRef.current[emergencyId]) {
+            clearTimeout(typingTimeoutsRef.current[emergencyId]);
+          }
+          if (isTyping) {
+            typingTimeoutsRef.current[emergencyId] = setTimeout(() => {
+              setTypingByEmergency(prev => ({ ...prev, [emergencyId]: false }));
+            }, 3500);
+          }
+        })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'emergencies' }, (payload) => {
           if (!isMounted) return;
           if (payload.eventType === 'INSERT') {
@@ -357,6 +373,7 @@ export function AppProvider({ children }) {
           }
         })
         .subscribe();
+      sbChannelRef.current = sbChannel;
     } else {
       // MODO LOCAL / DESARROLLO: Cargar estado del servidor Vite Express mock
       fetch('/api/database')
@@ -424,6 +441,18 @@ export function AppProvider({ children }) {
             }
             return e;
           }));
+        } else if (type === 'TYPING_STATUS') {
+          if (data?.emergencyId) {
+            setTypingByEmergency(prev => ({ ...prev, [data.emergencyId]: Boolean(data.isTyping) }));
+            if (typingTimeoutsRef.current[data.emergencyId]) {
+              clearTimeout(typingTimeoutsRef.current[data.emergencyId]);
+            }
+            if (data.isTyping) {
+              typingTimeoutsRef.current[data.emergencyId] = setTimeout(() => {
+                setTypingByEmergency(prev => ({ ...prev, [data.emergencyId]: false }));
+              }, 3500);
+            }
+          }
         } else if (type === 'NEW_REPORT') {
           setReports(prev => [data, ...prev.filter(r => r.id !== data.id)]);
         } else if (type === 'UPDATE_QR') {
@@ -547,6 +576,18 @@ export function AppProvider({ children }) {
           }
         } else if (type === 'DELETE_QR') {
           supabase.from('qrs').delete().eq('sku', payload.sku).then(null, (e) => console.warn('Supabase del qr error:', e));
+        } else if (type === 'TYPING_STATUS') {
+          if (data?.emergencyId) {
+            setTypingByEmergency(prev => ({ ...prev, [data.emergencyId]: Boolean(data.isTyping) }));
+            if (typingTimeoutsRef.current[data.emergencyId]) {
+              clearTimeout(typingTimeoutsRef.current[data.emergencyId]);
+            }
+            if (data.isTyping) {
+              typingTimeoutsRef.current[data.emergencyId] = setTimeout(() => {
+                setTypingByEmergency(prev => ({ ...prev, [data.emergencyId]: false }));
+              }, 3500);
+            }
+          }
         } else if (type === 'NEW_REPORT') {
           const dbRep = mapReportToDb(payload);
           if (dbRep) supabase.from('reports').upsert(dbRep).then(null, (e) => console.warn('Supabase rep error:', e));
@@ -1094,6 +1135,55 @@ export function AppProvider({ children }) {
     playChatAudio();
   };
 
+  const emitTypingStatus = (emergencyId, sender = 'central', isTyping = true) => {
+    if (!emergencyId) return;
+    if (sbChannelRef.current) {
+      try {
+        sbChannelRef.current.send({
+          type: 'broadcast',
+          event: 'typing',
+          payload: { emergencyId, sender, isTyping }
+        });
+      } catch {}
+    }
+    syncServer('TYPING_STATUS', { emergencyId, sender, isTyping });
+  };
+
+  const submitEmergencyRating = (emergencyId, stars, comment = '') => {
+    if (!emergencyId || !stars) return;
+    const ratingData = {
+      stars: Number(stars),
+      comment: String(comment || '').trim(),
+      ratedAt: new Date().toISOString()
+    };
+
+    setEmergencies(prev => prev.map(emg => {
+      if (emg.id === emergencyId) {
+        const existingNotes = Array.isArray(emg.notes) ? emg.notes : [];
+        const ratingNote = {
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          text: `⭐ Usuario calificó la atención con ${ratingData.stars}/5 estrellas${ratingData.comment ? `: "${ratingData.comment}"` : ''}`
+        };
+        const updated = {
+          ...emg,
+          location: { ...(emg.location || {}), rating: ratingData },
+          notes: [ratingNote, ...existingNotes]
+        };
+
+        if (isSupabaseConfigured && supabase) {
+          try {
+            const dbEmg = mapEmergencyToDb(updated);
+            supabase.from('emergencies').upsert(dbEmg).then(null, e => console.warn('Supabase rating error:', e));
+          } catch {}
+        }
+
+        syncServer('UPDATE_EMERGENCY', updated);
+        return updated;
+      }
+      return emg;
+    }));
+  };
+
   const deleteEmergency = (id) => {
     setEmergencies(prev => prev.filter(emg => emg.id !== id));
     syncServer('DELETE_EMERGENCY', { id });
@@ -1380,6 +1470,9 @@ export function AppProvider({ children }) {
         updateEmergencyStatus,
         addEmergencyNote,
         sendEmergencyChatMessage,
+        typingByEmergency,
+        emitTypingStatus,
+        submitEmergencyRating,
         playChatAudio,
         updateReportStatus,
         generateNewQr,
