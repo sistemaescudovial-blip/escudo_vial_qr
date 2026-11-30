@@ -8,6 +8,7 @@ import {
   DEFAULT_CANVAS_CONFIG,
   OFFICIAL_TEMPLATE_ASPECT,
   OFFICIAL_TEMPLATE_ASPECT_3,
+  OFFICIAL_TEMPLATE_ASPECT_2_LARGE,
   calculateCanvasRollLayout,
   exportCanvasRollPdf,
   exportCanvasRollSvg
@@ -121,8 +122,11 @@ export default function QrManagerView({ searchQuery = '' }) {
     setTemplateHeightInput(formatTemplateMeasure(printConfig.templateHeightMm, nextUnit));
   };
 
-  const getActiveAspect = (variant = printConfig.templateVariant) =>
-    variant === '3-stickers' ? OFFICIAL_TEMPLATE_ASPECT_3 : OFFICIAL_TEMPLATE_ASPECT;
+  const getActiveAspect = (variant = printConfig.templateVariant) => {
+    if (variant === '3-stickers') return OFFICIAL_TEMPLATE_ASPECT_3;
+    if (variant === '2-large') return OFFICIAL_TEMPLATE_ASPECT_2_LARGE;
+    return OFFICIAL_TEMPLATE_ASPECT;
+  };
 
   const handleTemplateVariantChange = (nextVariant) => {
     if (nextVariant === printConfig.templateVariant) return;
@@ -162,7 +166,12 @@ export default function QrManagerView({ searchQuery = '' }) {
   };
 
   const handleResetTemplateSize = () => {
-    const defaultH = printConfig.templateVariant === '3-stickers' ? 187.2 : 130;
+    const defaultH =
+      printConfig.templateVariant === '3-stickers'
+        ? 187.2
+        : printConfig.templateVariant === '2-large'
+          ? 147.3
+          : 130;
     setPrintConfig(prev => ({ ...prev, templateWidthMm: 45, templateHeightMm: defaultH }));
     setTemplateWidthInput(formatTemplateMeasure(45, templateUnit));
     setTemplateHeightInput(formatTemplateMeasure(defaultH, templateUnit));
@@ -1501,30 +1510,41 @@ export default function QrManagerView({ searchQuery = '' }) {
                     </span>
                   </div>
 
-                  {/* Selector de Formato de Plantilla: 2 Stickers vs 3 Stickers */}
+                  {/* Selector de Formato de Plantilla: 2 Stickers, 2 Grandes, o 3 Stickers */}
                   <div className="bg-white p-1.5 rounded-xl border border-slate-200/80">
-                    <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl">
+                    <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
                       <button
                         type="button"
                         onClick={() => handleTemplateVariantChange('2-stickers')}
-                        className={`py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                           (printConfig.templateVariant || '2-stickers') === '2-stickers'
                             ? 'bg-[#4B2C84] text-white shadow-xs'
                             : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
-                        2 Stickers (1 Peq + 1 Gde)
+                        1 Peq + 1 Gde
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTemplateVariantChange('2-large')}
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          printConfig.templateVariant === '2-large'
+                            ? 'bg-[#4B2C84] text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        2 Grandes
                       </button>
                       <button
                         type="button"
                         onClick={() => handleTemplateVariantChange('3-stickers')}
-                        className={`py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                           printConfig.templateVariant === '3-stickers'
                             ? 'bg-[#4B2C84] text-white shadow-xs'
                             : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
-                        3 Stickers (1 Peq + 2 Gdes)
+                        1 Peq + 2 Gdes
                       </button>
                     </div>
                   </div>
@@ -1568,7 +1588,7 @@ export default function QrManagerView({ searchQuery = '' }) {
                         onClick={handleResetTemplateSize}
                         className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
                       >
-                        Restablecer (45 × {printConfig.templateVariant === '3-stickers' ? '187.2' : '130'} mm)
+                        Restablecer (45 × {printConfig.templateVariant === '3-stickers' ? '187.2' : printConfig.templateVariant === '2-large' ? '147.3' : '130'} mm)
                       </button>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
