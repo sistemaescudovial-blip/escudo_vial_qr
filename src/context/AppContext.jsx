@@ -293,11 +293,12 @@ export function AppProvider({ children }) {
             setEmergencies(prev => prev.map(e => {
               if (e.id === updated.id) {
                 if (Array.isArray(updated.notes) && updated.notes.length > (e.notes?.length || 0)) {
-                  const latestNote = updated.notes[0];
-                  if (latestNote?.text?.includes('Alerta S.O.S') || updated.status === 'critico') {
+                  const firstNote = updated.notes[0];
+                  const lastNote = updated.notes[updated.notes.length - 1];
+                  if (firstNote?.text?.includes('Alerta S.O.S reiterada')) {
                     setUnreadAlert(updated);
                     playEmergencyAudio();
-                  } else {
+                  } else if (lastNote?.sender === 'usuario' || lastNote?.sender === 'central') {
                     playChatAudio();
                   }
                 }
@@ -305,11 +306,6 @@ export function AppProvider({ children }) {
               }
               return e;
             }));
-            // Alertar como nueva o reiterada si el estatus es 'critico'
-            if (updated.status === 'critico') {
-              setUnreadAlert(updated);
-              playEmergencyAudio();
-            }
           } else if (payload.eventType === 'DELETE') {
             setEmergencies(prev => prev.filter(e => e.id !== payload.old.id));
           }
@@ -416,11 +412,18 @@ export function AppProvider({ children }) {
           setUnreadAlert(data);
           playEmergencyAudio();
         } else if (type === 'UPDATE_EMERGENCY') {
-          setEmergencies(prev => prev.map(e => e.id === data.id ? data : e));
-          if (data.status === 'critico') {
-            setUnreadAlert(data);
-            playEmergencyAudio();
-          }
+          setEmergencies(prev => prev.map(e => {
+            if (e.id === data.id) {
+              if (Array.isArray(data.notes) && data.notes.length > (e.notes?.length || 0)) {
+                const lastNote = data.notes[data.notes.length - 1];
+                if (lastNote?.sender === 'usuario' || lastNote?.sender === 'central') {
+                  playChatAudio();
+                }
+              }
+              return data;
+            }
+            return e;
+          }));
         } else if (type === 'NEW_REPORT') {
           setReports(prev => [data, ...prev.filter(r => r.id !== data.id)]);
         } else if (type === 'UPDATE_QR') {
