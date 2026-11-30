@@ -74,6 +74,7 @@ export default function ModalSos({ isOpen, onClose, initialMode = 'prompt' }) {
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [isUploadingMedia, setIsUploadingMedia] = useState(false);
+  const [isSendingLocation, setIsSendingLocation] = useState(false);
   const recorderRef = useRef(null);
   const timerIntervalRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -250,6 +251,32 @@ export default function ModalSos({ isOpen, onClose, initialMode = 'prompt' }) {
     if (!textToSend) {
       setChatMessage('');
       setTimeout(() => chatInputRef.current?.focus(), 10);
+    }
+  };
+
+  // Enviar ubicación GPS actual dentro del chat
+  const handleSendGpsLocation = async () => {
+    if (isSendingLocation || !liveEmergency?.id) return;
+    setIsSendingLocation(true);
+    try {
+      const geo = await Promise.race([
+        getDeviceLocation(),
+        new Promise((resolve) => setTimeout(() => resolve(null), 4500))
+      ]);
+      const best = geo || detectedGeo || liveEmergency?.location || currentLocation;
+      const lat = best?.lat || 10.4880;
+      const lng = best?.lng || -66.8792;
+      const addr = best?.address || 'Ubicación GPS en vivo';
+      const mapsUrl = `https://www.google.com/maps?q=${lat},${lng}`;
+      const senderName = currentQr?.holder?.name || (selectedRole === 'titular' ? 'Conductor Titular' : 'Testigo en Vía');
+      sendEmergencyChatMessage(
+        liveEmergency.id,
+        `📍 Mi ubicación actual: ${addr}\n${mapsUrl}`,
+        'usuario',
+        senderName
+      );
+    } finally {
+      setIsSendingLocation(false);
     }
   };
 
@@ -661,9 +688,18 @@ ${window.location.origin}/v/${activeSku || 'EV8842VE'}`;
                     </div>
                   </div>
 
-                  <span className="text-[10px] font-black bg-white/15 px-2 py-0.5 rounded-md text-white">
-                    {liveEmergency?.folio || '#SOS-VENEZUELA'}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <a
+                      href="tel:02129010911"
+                      className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white transition-colors"
+                      title="Llamar directo a la Central"
+                    >
+                      <Phone className="w-3.5 h-3.5" />
+                    </a>
+                    <span className="text-[10px] font-black bg-white/15 px-2 py-0.5 rounded-md text-white">
+                      {liveEmergency?.folio || '#SOS-VENEZUELA'}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Área de Mensajes con Fotos y Notas de Voz */}
@@ -700,10 +736,27 @@ ${window.location.origin}/v/${activeSku || 'EV8842VE'}`;
 
                       // Mensaje del Conductor (Derecha)
                       if (isUser) {
+                        const hasCentralReplyAfter = validNotes.slice(idx + 1).some(m => m.sender === 'central');
+                        const isReadByCentral = hasCentralReplyAfter || liveEmergency?.status === 'en_camino' || liveEmergency?.status === 'resuelto';
+                        const mapsMatch = msg.text?.match(/https:\/\/www\.google\.com\/maps\?q=[^\s]+/);
+                        const displayBody = mapsMatch ? msg.text.replace(mapsMatch[0], '').trim() : msg.text;
+
                         return (
                           <div key={msg.id || idx} className="flex flex-col items-end">
                             <div className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-2xl rounded-tr-xs px-3.5 py-2 max-w-[85%] shadow-xs text-xs leading-relaxed font-medium">
-                              {msg.text && <div>{msg.text}</div>}
+                              {displayBody && <div>{displayBody}</div>}
+
+                              {mapsMatch && (
+                                <a
+                                  href={mapsMatch[0]}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="mt-1.5 inline-flex items-center gap-1 bg-white/20 hover:bg-white/30 text-white px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors"
+                                >
+                                  <MapPin className="w-3 h-3" />
+                                  <span>Ver en Google Maps</span>
+                                </a>
+                              )}
 
                               {/* Foto Adjunta */}
                               {msg.imageUrl && (
@@ -724,7 +777,10 @@ ${window.location.origin}/v/${activeSku || 'EV8842VE'}`;
                               )}
                             </div>
                             <span className="text-[9.5px] text-slate-400 font-semibold mt-0.5 px-1">
-                              {msg.time || 'Ahora'} • Tú ✓
+                              {msg.time || 'Ahora'} •{' '}
+                              <span className={isReadByCentral ? 'text-[#00A896] font-bold' : ''}>
+                                {isReadByCentral ? '✓✓ Leído' : '✓ Enviado'}
+                              </span>
                             </span>
                           </div>
                         );
@@ -768,6 +824,7 @@ ${window.location.origin}/v/${activeSku || 'EV8842VE'}`;
                 <div className="bg-white/90 border-t border-slate-200 p-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
                   {[
                     'Estoy orillado a la derecha',
+                    '⚠️ Zona peligrosa / poca luz',
                     'Intermitentes encendidas',
                     'Ya veo llegar la grúa',
                     '¿Cuánto tiempo estimado?'
@@ -809,6 +866,17 @@ ${window.location.origin}/v/${activeSku || 'EV8842VE'}`;
                     title="Tomar o adjuntar foto del choque o falla"
                   >
                     <Camera className="w-5 h-5" />
+                  </button>
+
+                  {/* Botón GPS para enviar ubicación actual */}
+                  <button
+                    type="button"
+                    onClick={handleSendGpsLocation}
+                    disabled={isSendingLocation || isUploadingMedia || isRecording}
+                    className="text-slate-500 hover:text-emerald-600 p-2 rounded-xl transition-all cursor-pointer active:scale-95 disabled:opacity-40"
+                    title="Enviar mi ubicación GPS actual"
+                  >
+                    {isSendingLocation ? <Loader2 className="w-4 h-4 animate-spin text-emerald-600" /> : <MapPin className="w-5 h-5" />}
                   </button>
 
                   {/* Estado de Grabación de Audio */}

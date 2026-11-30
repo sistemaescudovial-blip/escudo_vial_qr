@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import MobileHeader from './MobileHeader';
@@ -23,6 +23,7 @@ export default function MobileApp({ showSimulatorBar = false }) {
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [isSosModalOpen, setIsSosModalOpen] = useState(false);
   const [sosModalMode, setSosModalMode] = useState('prompt');
+  const [seenCentralCount, setSeenCentralCount] = useState(0);
   const [isTelemedicinaModalOpen, setIsTelemedicinaModalOpen] = useState(false);
   const [isSofiaModalOpen, setIsSofiaModalOpen] = useState(false);
   const [isAfiliacionModalOpen, setIsAfiliacionModalOpen] = useState(false);
@@ -44,6 +45,16 @@ export default function MobileApp({ showSimulatorBar = false }) {
   const activeIncident = (emergencies || []).find(e => 
     e.sku?.toUpperCase() === effectiveSku.toUpperCase() && e.status !== 'resuelto'
   );
+
+  // Contar mensajes recibidos de la Central para mostrar globito de no leídos
+  const centralMessagesCount = (activeIncident?.notes || []).filter(n => n?.sender === 'central').length;
+  const unreadCentralCount = Math.max(0, centralMessagesCount - seenCentralCount);
+
+  useEffect(() => {
+    if (isSosModalOpen && sosModalMode === 'chat' && centralMessagesCount > seenCentralCount) {
+      setSeenCentralCount(centralMessagesCount);
+    }
+  }, [isSosModalOpen, sosModalMode, centralMessagesCount, seenCentralCount]);
 
   return (
     <div className="w-full min-h-[100dvh] bg-[#F8FAFC] text-slate-800 font-sans flex flex-col relative antialiased selection:bg-blue-600 selection:text-white">
@@ -209,11 +220,25 @@ export default function MobileApp({ showSimulatorBar = false }) {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1 bg-[#4B2C84] hover:bg-[#3d236b] text-white px-3 py-1.5 rounded-xl text-xs font-semibold shadow-xs shrink-0 ml-2 transition-colors">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSeenCentralCount(centralMessagesCount);
+                      setSosModalMode('chat');
+                      setIsSosModalOpen(true);
+                    }}
+                    className="relative flex items-center gap-1 bg-[#4B2C84] hover:bg-[#3d236b] text-white px-3 py-1.5 rounded-xl text-xs font-semibold shadow-xs shrink-0 ml-2 transition-colors cursor-pointer"
+                  >
                     <MessageSquare className="w-3.5 h-3.5" />
                     <span>Chat</span>
                     <ChevronRight className="w-3.5 h-3.5" />
-                  </div>
+                    {unreadCentralCount > 0 && (
+                      <span className="absolute -top-2 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow-sm border-2 border-white animate-bounce">
+                        {unreadCentralCount}
+                      </span>
+                    )}
+                  </button>
                 </div>
               )}
 
