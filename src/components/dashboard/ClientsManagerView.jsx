@@ -206,14 +206,9 @@ export default function ClientsManagerView({ searchQuery = '' }) {
                               DNR
                             </span>
                           )}
-                          {h.organDonor && (
-                            <span className="bg-sky-50 text-sky-700 border border-sky-200 font-bold px-2 py-0.5 rounded-md text-[10px]">
-                              Donante
-                            </span>
-                          )}
                           {(!h.allergies || h.allergies.toLowerCase() === 'ninguna') &&
                             (!h.chronicConditions || h.chronicConditions.toLowerCase() === 'ninguna') &&
-                            !h.dnr && !h.organDonor && (
+                            !h.dnr && !h.transfusionRestriction && (
                               <span className="text-[11px] text-slate-400 italic">Sin alertas</span>
                             )}
                         </div>

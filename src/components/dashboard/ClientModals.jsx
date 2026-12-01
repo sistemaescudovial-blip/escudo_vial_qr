@@ -355,11 +355,7 @@ export function ClientEditModal({ qr, onClose, onSave }) {
           <span className="text-[11px] font-extrabold text-rose-800 uppercase tracking-wider block">
             2. Directivas Médicas
           </span>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <label className="flex items-center gap-2 bg-white px-3 py-2 rounded-xl border border-slate-200 cursor-pointer">
-              <input type="checkbox" checked={organDonor} onChange={(e) => setOrganDonor(e.target.checked)} className="accent-sky-600" />
-              <span className="font-bold">Donante Órganos</span>
-            </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <label className="flex items-center gap-2 bg-white px-3 py-2 rounded-xl border border-slate-200 cursor-pointer">
               <input type="checkbox" checked={dnr} onChange={(e) => setDnr(e.target.checked)} className="accent-rose-600" />
               <span className="font-bold">No Reanimar (DNR)</span>

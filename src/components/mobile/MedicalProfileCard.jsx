@@ -7,7 +7,6 @@ import {
   Lock,
   Phone,
   FileText,
-  Heart,
   Ban,
   Droplets,
   User
@@ -94,14 +93,8 @@ export default function MedicalProfileCard({ holder }) {
           )}
 
           {/* Badges de Directivas Médicas */}
-          {(holder.organDonor || holder.dnr || holder.transfusionRestriction) && (
+          {(holder.dnr || holder.transfusionRestriction) && (
             <div className="flex flex-wrap items-center justify-center gap-1.5 mt-3">
-              {holder.organDonor && (
-                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-sky-50 border border-sky-200 text-sky-800 text-[11px] font-bold">
-                  <Heart className="w-3 h-3 text-sky-600" />
-                  Donante de Órganos
-                </span>
-              )}
               {holder.dnr && (
                 <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-bold">
                   <AlertTriangle className="w-3 h-3 text-rose-600" />

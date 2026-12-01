@@ -359,10 +359,6 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
                 </div>
                 <div className="flex flex-col gap-1.5 text-[12px]">
                   <label className="flex items-center gap-2.5 bg-white px-3 py-2 rounded-xl border border-slate-200 cursor-pointer">
-                    <input type="checkbox" checked={organDonor} onChange={(e) => setOrganDonor(e.target.checked)} className="accent-sky-600 w-4 h-4" />
-                    <span className="font-bold text-slate-800">Donante de Órganos</span>
-                  </label>
-                  <label className="flex items-center gap-2.5 bg-white px-3 py-2 rounded-xl border border-slate-200 cursor-pointer">
                     <input type="checkbox" checked={dnr} onChange={(e) => setDnr(e.target.checked)} className="accent-rose-600 w-4 h-4" />
                     <span className="font-bold text-slate-800">No Reanimar (DNR)</span>
                   </label>
