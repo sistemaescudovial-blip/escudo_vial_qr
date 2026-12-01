@@ -265,7 +265,7 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
                       required
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
-                      placeholder="Ej. Yonaiker Domingo"
+                      placeholder="Ej. John"
                       className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[13px] font-semibold text-slate-900 focus:outline-none focus:border-blue-600"
                     />
                   </div>
@@ -276,7 +276,7 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
                       required
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
-                      placeholder="Ej. Marcano Pante"
+                      placeholder="Ej. Doe"
                       className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[13px] font-semibold text-slate-900 focus:outline-none focus:border-blue-600"
                     />
                   </div>
@@ -290,7 +290,7 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
                       required
                       value={cedula}
                       onChange={(e) => setCedula(e.target.value)}
-                      placeholder="Ej. 26131860"
+                      placeholder="Escribe tu cédula o DNI"
                       className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[13px] font-mono font-semibold text-slate-900 focus:outline-none focus:border-blue-600"
                     />
                   </div>
@@ -448,7 +448,7 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
                       type="text"
                       value={insuranceCompany}
                       onChange={(e) => setInsuranceCompany(e.target.value)}
-                      placeholder="Ej. Seguros Constitución"
+                      placeholder="Ej. Nombre de tu aseguradora"
                       className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[12px] font-medium text-slate-900"
                     />
                   </div>
@@ -458,7 +458,7 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
                       type="text"
                       value={insurancePolicyNumber}
                       onChange={(e) => setInsurancePolicyNumber(e.target.value)}
-                      placeholder="Ej. 9057191"
+                      placeholder="Ej. 0000000"
                       className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[12px] font-mono font-medium text-slate-900"
                     />
                   </div>

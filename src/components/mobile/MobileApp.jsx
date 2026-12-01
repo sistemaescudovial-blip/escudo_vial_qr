@@ -7,7 +7,6 @@ import ActionCards from './ActionCards';
 import BottomNav from './BottomNav';
 import { Truck, Radio, ChevronRight, MessageSquare, Star } from 'lucide-react';
 
-import MedicalProfileCard from './MedicalProfileCard';
 import ModalActivarQr from './ModalActivarQr';
 import ModalReportar from './ModalReportar';
 import ModalSos from './ModalSos';
@@ -296,8 +295,6 @@ export default function MobileApp({ showSimulatorBar = false }) {
                 onOpenReportModal={() => setIsReportModalOpen(true)}
               />
 
-              {/* Ficha Médica de Emergencia Completa */}
-              <MedicalProfileCard holder={currentQr?.holder} />
 
               {/* Mapa GPS en Vivo (Gratuito con Leaflet / OpenStreetMap) */}
               <div className="w-full pb-24">
