@@ -1,95 +1,49 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import confetti from 'canvas-confetti';
+import { calculateAgeFromBirthDate, readAndCompressFile } from '../../utils/profileHelpers';
 
-const AGE_GROUPS = [
-  'Menos de 18 años',
-  '18–25 años',
-  '26–35 años',
-  '36–45 años',
-  '46–55 años',
-  '56–65 años',
-  '66 años o más',
-  'Solo colocar la edad'
-];
-
-const OCCUPATIONS = [
-  'Administración o gestión',
-  'Comercio o ventas',
-  'Construcción u oficios',
-  'Docencia o investigación',
-  'Estudiante',
-  'Jubilado/a o pensionista',
-  'Labores del hogar',
-  'Profesional independiente',
-  'Servicios de salud',
-  'Servicios personales o turismo',
-  'Trabajo agrícola o ganadero',
-  'Trabajo de oficina',
-  'Transporte o logística',
-  'Otra ocupación'
-];
-
-const CHRONIC_DISEASES = [
-  'Diabetes',
-  'Hipertensión arterial',
-  'Enfermedad cardíaca',
-  'Enfermedad respiratoria crónica, como asma o EPOC',
-  'Enfermedad renal crónica',
-  'Cáncer actual o previo',
-  'Enfermedad neurológica',
-  'Enfermedad autoinmune o reumatológica',
-  'Otra enfermedad persistente o crónica',
-  'Ninguna de las anteriores'
-];
-
-const COUNTRY_CODES = [
-  { code: '+58', label: '🇻🇪 +58' },
-  { code: '+1', label: '🇺🇸 +1' },
-  { code: '+57', label: '🇨🇴 +57' },
-  { code: '+34', label: '🇪🇸 +34' },
-  { code: '+52', label: '🇲🇽 +52' },
-  { code: '+54', label: '🇦🇷 +54' },
-  { code: '+56', label: '🇨🇱 +56' },
-  { code: '+51', label: '🇵🇪 +51' }
-];
-
-const EMPTY_CONTACTS = [
-  { name: '', phone: '' },
-  { name: '', phone: '' },
-  { name: '', phone: '' }
-];
+const BLOOD_TYPES = ['O+', 'A+', 'B+', 'AB+', 'O-', 'A-', 'B-', 'AB-'];
 
 export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) {
   const { activeSku, currentQr, activateQr } = useApp();
   const effectiveSku = (propSku || activeSku || '').replace(/[#-]/g, '').toUpperCase();
   const isAlreadyActive = currentQr?.status === 'active';
 
-  // Sección 1: Datos personales y de contacto
+  // 1. Identidad y Perfil
+  const [photoUrl, setPhotoUrl] = useState('');
   const [firstName, setFirstName] = useState('');
-  const [lastName1, setLastName1] = useState('');
-  const [lastName2, setLastName2] = useState('');
-  const [ageGroup, setAgeGroup] = useState('');
-  const [customAge, setCustomAge] = useState('');
-  const [gender, setGender] = useState('');
-  const [occupation, setOccupation] = useState('');
-  const [phoneCountry, setPhoneCountry] = useState('+58');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [cedula, setCedula] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [gender, setGender] = useState('Masculino');
+  const [languages, setLanguages] = useState('Español');
+  const [bloodType, setBloodType] = useState('O+');
 
-  // Sección 2: Declaración de salud
-  const [chronicDiseases, setChronicDiseases] = useState([]);
-  const [otherDiseaseDetail, setOtherDiseaseDetail] = useState('');
-  const [hadSurgery, setHadSurgery] = useState('');
-  const [surgeryDetail, setSurgeryDetail] = useState('');
-  const [takesChronicMeds, setTakesChronicMeds] = useState('');
-  const [chronicMedsDetail, setChronicMedsDetail] = useState('');
-  const [heightCm, setHeightCm] = useState('');
-  const [weightKg, setWeightKg] = useState('');
-  const [otherHealthNote, setOtherHealthNote] = useState('');
+  // 2. Directivas Médicas (Opcionales)
+  const [organDonor, setOrganDonor] = useState(false);
+  const [dnr, setDnr] = useState(false);
+  const [transfusionRestriction, setTransfusionRestriction] = useState(false);
 
-  // Sección 3: 3 Contactos de emergencia opcionales
-  const [emergencyContacts, setEmergencyContacts] = useState(EMPTY_CONTACTS);
+  // 3. Información Clínica (Opcionales -> "Ninguno/Ninguna" por defecto al mostrar)
+  const [allergies, setAllergies] = useState('');
+  const [implants, setImplants] = useState('');
+  const [communicationNeeds, setCommunicationNeeds] = useState('');
+  const [chronicConditions, setChronicConditions] = useState('');
+  const [medications, setMedications] = useState('');
+
+  // 4. Seguro de Salud (Opcional)
+  const [insuranceCompany, setInsuranceCompany] = useState('');
+  const [insurancePolicyNumber, setInsurancePolicyNumber] = useState('');
+
+  // 5. Contactos de Emergencia
+  const [contact1Name, setContact1Name] = useState('');
+  const [contact1Phone, setContact1Phone] = useState('');
+  const [contact2Name, setContact2Name] = useState('');
+  const [contact2Phone, setContact2Phone] = useState('');
+
+  // 6. Bóveda de Documentos (Opcional)
+  const [documents, setDocuments] = useState([]);
 
   const [formError, setFormError] = useState('');
   const [view, setView] = useState('form'); // 'form' | 'success'
@@ -101,145 +55,143 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
       setView(isAlreadyActive ? 'success' : 'form');
       if (currentQr?.holder) {
         const h = currentQr.holder;
-        setFirstName(h.firstName || '');
-        setLastName1(h.lastName1 || '');
-        setLastName2(h.lastName2 || '');
-        setAgeGroup(h.ageGroup || '');
-        setCustomAge(h.customAge || '');
-        setGender(h.gender || '');
-        setOccupation(h.occupation || '');
-        setPhoneCountry(h.phoneCountry || '+58');
-        setPhone(h.phone || '');
-        setEmail(h.email || '');
-        setChronicDiseases(Array.isArray(h.chronicDiseases) ? h.chronicDiseases : []);
-        setOtherDiseaseDetail(h.otherDiseaseDetail || '');
-        setHadSurgery(h.hadSurgery || '');
-        setSurgeryDetail(h.surgeryDetail || '');
-        setTakesChronicMeds(h.takesChronicMeds || '');
-        setChronicMedsDetail(h.chronicMedsDetail || '');
-        setHeightCm(h.heightCm || '');
-        setWeightKg(h.weightKg || '');
-        setOtherHealthNote(h.otherHealthNote || '');
-
-        if (Array.isArray(h.emergencyContacts) && h.emergencyContacts.length > 0) {
-          setEmergencyContacts([0, 1, 2].map(idx => ({
-            name: h.emergencyContacts[idx]?.name || '',
-            phone: h.emergencyContacts[idx]?.phone || ''
-          })));
+        setPhotoUrl(h.photoUrl || '');
+        if (h.firstName || h.lastName) {
+          setFirstName(h.firstName || '');
+          setLastName(h.lastName || '');
         } else {
-          setEmergencyContacts(EMPTY_CONTACTS);
+          const parts = (h.name || '').trim().split(/\s+/);
+          setFirstName(parts[0] || '');
+          setLastName(parts.slice(1).join(' ') || '');
         }
+        setCedula(h.cedula || '');
+        setBirthDate(h.birthDate || '');
+        setGender(h.gender || 'Masculino');
+        setLanguages(h.languages || 'Español');
+        setBloodType(h.bloodType || 'O+');
+        setOrganDonor(Boolean(h.organDonor));
+        setDnr(Boolean(h.dnr));
+        setTransfusionRestriction(Boolean(h.transfusionRestriction));
+        setAllergies(h.allergies || '');
+        setImplants(h.implants || '');
+        setCommunicationNeeds(h.communicationNeeds || '');
+        setChronicConditions(h.chronicConditions || '');
+        setMedications(h.medications || '');
+        setInsuranceCompany(h.insuranceCompany || '');
+        setInsurancePolicyNumber(h.insurancePolicyNumber || '');
+        const contacts = Array.isArray(h.emergencyContacts) ? h.emergencyContacts : [];
+        setContact1Name(contacts[0]?.name || h.emergencyContactName || '');
+        setContact1Phone(contacts[0]?.phone || h.emergencyContactPhone || h.phone || '');
+        setContact2Name(contacts[1]?.name || '');
+        setContact2Phone(contacts[1]?.phone || '');
+        setDocuments(Array.isArray(h.documents) ? h.documents : []);
       }
     }
   }, [isOpen, isAlreadyActive, currentQr]);
 
   if (!isOpen) return null;
 
-  const toggleDisease = (disease) => {
-    setChronicDiseases(prev => {
-      if (disease === 'Ninguna de las anteriores') {
-        return prev.includes(disease) ? [] : [disease];
-      }
-      const withoutNone = prev.filter(d => d !== 'Ninguna de las anteriores');
-      return withoutNone.includes(disease)
-        ? withoutNone.filter(d => d !== disease)
-        : [...withoutNone, disease];
-    });
+  const calculatedAge = calculateAgeFromBirthDate(birthDate);
+
+  const handlePhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const res = await readAndCompressFile(file, { maxWidth: 400, quality: 0.75 });
+      setPhotoUrl(res.dataUrl);
+    } catch (err) {
+      setFormError(err.message);
+    }
   };
 
-  const updateEmergencyContact = (index, field, value) => {
-    setEmergencyContacts(prev =>
-      prev.map((item, idx) => (idx === index ? { ...item, [field]: value } : item))
-    );
+  const handleDocumentUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    try {
+      const processed = await Promise.all(
+        files.map(f => readAndCompressFile(f, { maxWidth: 1000, quality: 0.72 }))
+      );
+      setDocuments(prev => [...prev, ...processed]);
+    } catch (err) {
+      setFormError(err.message);
+    }
+    e.target.value = '';
+  };
+
+  const removeDocument = (idx) => {
+    setDocuments(prev => prev.filter((_, i) => i !== idx));
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
     setFormError('');
 
-    if (!firstName.trim() || !lastName1.trim()) {
-      setFormError('Por favor ingresa tu Nombre y Primer Apellido.');
+    if (!firstName.trim() || !lastName.trim()) {
+      setFormError('Por favor ingresa tu Nombre y Apellido.');
       return;
     }
-    if (!ageGroup) {
-      setFormError('Por favor selecciona tu grupo de edad.');
+    if (!cedula.trim()) {
+      setFormError('Por favor ingresa tu DNI / Cédula de Identidad.');
       return;
     }
-    if (ageGroup === 'Solo colocar la edad' && !String(customAge).trim()) {
-      setFormError('Por favor escribe tu edad.');
+    if (!birthDate) {
+      setFormError('Por favor ingresa tu Fecha de Nacimiento.');
       return;
     }
-    if (!gender) {
-      setFormError('Por favor selecciona tu sexo.');
-      return;
-    }
-    if (!occupation) {
-      setFormError('Por favor selecciona tu ocupación o actividad principal.');
-      return;
-    }
-    if (!phone.trim() || !email.trim()) {
-      setFormError('Por favor ingresa tu número de teléfono y correo electrónico.');
-      return;
-    }
-    if (chronicDiseases.length === 0) {
-      setFormError('Por favor marca al menos una opción en enfermedades persistentes o crónicas.');
-      return;
-    }
-    if (!hadSurgery) {
-      setFormError('Por favor indica si te has sometido a alguna cirugía.');
-      return;
-    }
-    if (!takesChronicMeds) {
-      setFormError('Por favor indica si utilizas actualmente medicamentos de forma continua.');
-      return;
-    }
-    if (!String(heightCm).trim() || !String(weightKg).trim()) {
-      setFormError('Por favor ingresa tu estatura (cm) y peso actual (kg).');
+    if (!contact1Name.trim() || !contact1Phone.trim()) {
+      setFormError('Por favor ingresa al menos un Contacto de Emergencia Principal (Nombre y Teléfono).');
       return;
     }
 
     setLoading(true);
-    const fullName = [firstName.trim(), lastName1.trim(), lastName2.trim()].filter(Boolean).join(' ');
+    const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
+    const emergencyContacts = [
+      { name: contact1Name.trim(), phone: contact1Phone.trim(), role: 'CONTACTO PRINCIPAL' }
+    ];
+    if (contact2Name.trim() || contact2Phone.trim()) {
+      emergencyContacts.push({
+        name: contact2Name.trim() || 'Contacto Secundario',
+        phone: contact2Phone.trim(),
+        role: 'CONTACTO SECUNDARIO'
+      });
+    }
 
     setTimeout(() => {
       activateQr({
         sku: effectiveSku,
-        name: fullName,
+        photoUrl,
         firstName: firstName.trim(),
-        lastName1: lastName1.trim(),
-        lastName2: lastName2.trim(),
-        ageGroup,
-        customAge: ageGroup === 'Solo colocar la edad' ? String(customAge).trim() : '',
+        lastName: lastName.trim(),
+        name: fullName,
+        cedula: cedula.trim(),
+        birthDate,
         gender,
-        occupation,
-        phoneCountry,
-        phone: phone.trim(),
-        email: email.trim(),
-        chronicDiseases,
-        otherDiseaseDetail: otherDiseaseDetail.trim(),
-        hadSurgery,
-        surgeryDetail: surgeryDetail.trim(),
-        takesChronicMeds,
-        chronicMedsDetail: chronicMedsDetail.trim(),
-        heightCm: String(heightCm).trim(),
-        weightKg: String(weightKg).trim(),
-        otherHealthNote: otherHealthNote.trim(),
-        emergencyContacts
+        languages: languages.trim(),
+        bloodType,
+        organDonor,
+        dnr,
+        transfusionRestriction,
+        allergies: allergies.trim(),
+        implants: implants.trim(),
+        communicationNeeds: communicationNeeds.trim(),
+        chronicConditions: chronicConditions.trim(),
+        medications: medications.trim(),
+        insuranceCompany: insuranceCompany.trim(),
+        insurancePolicyNumber: insurancePolicyNumber.trim(),
+        phone: contact1Phone.trim(),
+        emergencyContacts,
+        documents
       });
 
       setLoading(false);
       setView('success');
 
       try {
-        confetti({
-          particleCount: 80,
-          spread: 70,
-          origin: { y: 0.6 }
-        });
+        confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
       } catch {
-        // Ignorar si falla confetti
+        // Ignorar
       }
-    }, 900);
+    }, 800);
   };
 
   return (
@@ -249,7 +201,7 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white rounded-3xl p-5 w-full max-w-lg flex flex-col shadow-2xl relative border border-teal-100 max-h-[92vh] overflow-y-auto animate-in zoom-in-95 duration-200">
+      <div className="bg-white rounded-3xl p-5 w-full max-w-lg flex flex-col shadow-2xl relative border border-blue-100 max-h-[92vh] overflow-y-auto animate-in zoom-in-95 duration-200">
         <button
           type="button"
           aria-label="Cerrar modal"
@@ -262,422 +214,339 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
         {view === 'form' ? (
           <div className="flex flex-col w-full">
             <div className="flex items-start gap-3.5 pr-8">
-              <div className="w-12 h-12 rounded-2xl bg-teal-50 text-[#00A896] flex items-center justify-center shrink-0 shadow-sm border border-teal-100">
-                <span className="material-symbols-outlined text-[28px]">qr_code_scanner</span>
+              <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 shadow-sm border border-blue-100">
+                <span className="material-symbols-outlined text-[28px]">medical_information</span>
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-1 flex-wrap">
-                  <h3 className="text-slate-900 font-extrabold text-[17px] leading-tight">Activa tu QR</h3>
-                  <span className="bg-teal-100 text-[#00A896] font-extrabold text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
+                  <h3 className="text-slate-900 font-extrabold text-[17px] leading-tight">Activa tu Ficha Médica</h3>
+                  <span className="bg-blue-100 text-blue-700 font-extrabold text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
                     REGISTRO ÚNICO
                   </span>
                 </div>
                 <p className="text-slate-500 text-[12px] font-semibold mt-0.5">
-                  SKU Detectado: <span className="font-mono text-[#532C8C] font-bold">{effectiveSku}</span>
+                  SKU Detectado: <span className="font-mono text-[#4B2C84] font-bold">{effectiveSku}</span>
                 </p>
               </div>
             </div>
 
-            <p className="text-slate-600 text-[12px] mt-3 leading-snug bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-              Para vincular tu sticker físico, completa tus datos personales y declaración de salud. Esta información es confidencial y solo será consultada por la empresa.
-            </p>
-
             <form onSubmit={handleSubmit} className="flex flex-col gap-4 mt-4 text-left">
-              {/* SECCIÓN 1: DATOS PERSONALES Y DE CONTACTO */}
-              <div className="bg-purple-50/50 border border-purple-100 rounded-2xl p-3.5 space-y-3.5">
-                <div className="flex items-center gap-2 border-b border-purple-100 pb-2">
-                  <span className="material-symbols-outlined text-[18px] text-[#532C8C]">person_pin</span>
-                  <h4 className="font-extrabold text-[13px] text-[#532C8C] uppercase tracking-wide">
-                    Datos personales y de contacto
-                  </h4>
+              {/* 1. IDENTIDAD Y PERFIL */}
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-3">
+                <h4 className="font-extrabold text-[12px] text-slate-800 uppercase tracking-wider border-b border-slate-200 pb-1.5">
+                  1. Identidad y Perfil
+                </h4>
+
+                {/* Foto de perfil opcional */}
+                <div className="flex items-center gap-3">
+                  {photoUrl ? (
+                    <img src={photoUrl} alt="Perfil" className="w-14 h-14 rounded-full object-cover border-2 border-blue-600 shrink-0" />
+                  ) : (
+                    <div className="w-14 h-14 rounded-full bg-white border border-slate-300 flex items-center justify-center text-slate-400 shrink-0">
+                      <span className="material-symbols-outlined text-[26px]">person</span>
+                    </div>
+                  )}
+                  <div className="flex-1">
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Foto de Perfil (Opcional)</label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handlePhotoUpload}
+                      className="text-[11px] text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer w-full"
+                    />
+                  </div>
                 </div>
 
-                {/* 1. Nombre completo */}
-                <div className="space-y-2">
-                  <label className="text-[12px] font-bold text-slate-800 block">
-                    <span className="text-rose-500">*</span> 1. Nombre completo de la persona solicitante
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Nombre *</label>
                     <input
                       type="text"
                       required
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
-                      placeholder="Nombre *"
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-900 text-[13px] font-semibold placeholder:text-slate-400 focus:outline-none focus:border-[#532C8C]"
+                      placeholder="Ej. Yonaiker Domingo"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[13px] font-semibold text-slate-900 focus:outline-none focus:border-blue-600"
                     />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Apellidos *</label>
                     <input
                       type="text"
                       required
-                      value={lastName1}
-                      onChange={(e) => setLastName1(e.target.value)}
-                      placeholder="Primer Apellido *"
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-900 text-[13px] font-semibold placeholder:text-slate-400 focus:outline-none focus:border-[#532C8C]"
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      placeholder="Ej. Marcano Pante"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[13px] font-semibold text-slate-900 focus:outline-none focus:border-blue-600"
                     />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">DNI / Identificación / Cédula *</label>
                     <input
                       type="text"
-                      value={lastName2}
-                      onChange={(e) => setLastName2(e.target.value)}
-                      placeholder="Segundo Apellido"
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-900 text-[13px] font-semibold placeholder:text-slate-400 focus:outline-none focus:border-[#532C8C]"
+                      required
+                      value={cedula}
+                      onChange={(e) => setCedula(e.target.value)}
+                      placeholder="Ej. 26131860"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[13px] font-mono font-semibold text-slate-900 focus:outline-none focus:border-blue-600"
                     />
                   </div>
-                </div>
-
-                {/* 2. Grupo de edad */}
-                <div className="space-y-1.5">
-                  <label className="text-[12px] font-bold text-slate-800 block">
-                    <span className="text-rose-500">*</span> 2. ¿A qué grupo de edad pertenece?
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {AGE_GROUPS.map(opt => (
-                      <label
-                        key={opt}
-                        className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-[12px] cursor-pointer transition-all ${
-                          ageGroup === opt
-                            ? 'bg-[#532C8C] text-white border-[#532C8C] font-bold'
-                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 font-medium'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="ageGroup"
-                          value={opt}
-                          checked={ageGroup === opt}
-                          onChange={() => setAgeGroup(opt)}
-                          className="accent-white"
-                        />
-                        <span className="leading-tight">{opt}</span>
-                      </label>
-                    ))}
-                  </div>
-                  {ageGroup === 'Solo colocar la edad' && (
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] font-bold text-slate-700">Fecha de Nacimiento *</label>
+                      {calculatedAge !== null && (
+                        <span className="text-[10px] font-extrabold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">
+                          {calculatedAge} años
+                        </span>
+                      )}
+                    </div>
                     <input
-                      type="number"
-                      min="1"
-                      max="120"
-                      value={customAge}
-                      onChange={(e) => setCustomAge(e.target.value)}
-                      placeholder="Escribe tu edad exacta (ej. 34)"
-                      className="w-full mt-1.5 bg-white border border-purple-300 rounded-xl px-3 py-2 text-slate-900 text-[13px] font-semibold focus:outline-none focus:border-[#532C8C]"
+                      type="date"
+                      required
+                      value={birthDate}
+                      onChange={(e) => setBirthDate(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[13px] font-semibold text-slate-900 focus:outline-none focus:border-blue-600"
                     />
-                  )}
-                </div>
-
-                {/* 3. Sexo */}
-                <div className="space-y-1.5">
-                  <label className="text-[12px] font-bold text-slate-800 block">
-                    <span className="text-rose-500">*</span> 3. Sexo de la persona asegurada
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {['Masculino', 'Femenino'].map(opt => (
-                      <label
-                        key={opt}
-                        className={`flex items-center justify-center gap-2 px-3 py-2 rounded-xl border text-[12px] cursor-pointer transition-all ${
-                          gender === opt
-                            ? 'bg-[#532C8C] text-white border-[#532C8C] font-bold'
-                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 font-medium'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="gender"
-                          value={opt}
-                          checked={gender === opt}
-                          onChange={() => setGender(opt)}
-                          className="accent-white"
-                        />
-                        <span>{opt}</span>
-                      </label>
-                    ))}
                   </div>
                 </div>
 
-                {/* 4. Ocupación */}
-                <div className="space-y-1.5">
-                  <label className="text-[12px] font-bold text-slate-800 block" htmlFor="qrOccupationSelect">
-                    <span className="text-rose-500">*</span> 4. ¿Cuál es la ocupación o actividad principal de la persona asegurada?
-                  </label>
-                  <select
-                    id="qrOccupationSelect"
-                    required
-                    value={occupation}
-                    onChange={(e) => setOccupation(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 text-[13px] font-semibold focus:outline-none focus:border-[#532C8C]"
-                  >
-                    <option value="">Selecciona una ocupación...</option>
-                    {OCCUPATIONS.map(occ => (
-                      <option key={occ} value={occ}>{occ}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* 5. Teléfono */}
-                <div className="space-y-1.5">
-                  <label className="text-[12px] font-bold text-slate-800 block" htmlFor="qrPhoneInput">
-                    <span className="text-rose-500">*</span> 5. Número de teléfono de contacto
-                  </label>
-                  <div className="flex gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Sexo *</label>
                     <select
-                      value={phoneCountry}
-                      onChange={(e) => setPhoneCountry(e.target.value)}
-                      className="bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-slate-900 text-[12px] font-bold focus:outline-none focus:border-[#532C8C] shrink-0"
+                      value={gender}
+                      onChange={(e) => setGender(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-[12px] font-semibold text-slate-900 focus:outline-none focus:border-blue-600"
                     >
-                      {COUNTRY_CODES.map(c => (
-                        <option key={c.code} value={c.code}>{c.label}</option>
+                      <option value="Masculino">Masculino</option>
+                      <option value="Femenino">Femenino</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Grupo Sanguíneo *</label>
+                    <select
+                      value={bloodType}
+                      onChange={(e) => setBloodType(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-[12px] font-extrabold text-rose-700 focus:outline-none focus:border-blue-600"
+                    >
+                      {BLOOD_TYPES.map(bt => (
+                        <option key={bt} value={bt}>{bt}</option>
                       ))}
                     </select>
-                    <input
-                      id="qrPhoneInput"
-                      type="tel"
-                      required
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="412-1234567"
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-900 text-[13px] font-semibold placeholder:text-slate-400 focus:outline-none focus:border-[#532C8C]"
-                    />
                   </div>
-                </div>
-
-                {/* 6. Correo */}
-                <div className="space-y-1.5">
-                  <label className="text-[12px] font-bold text-slate-800 block" htmlFor="qrEmailInput">
-                    <span className="text-rose-500">*</span> 6. Correo electrónico de contacto
-                  </label>
-                  <input
-                    id="qrEmailInput"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="correo@ejemplo.com"
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-900 text-[13px] font-semibold placeholder:text-slate-400 focus:outline-none focus:border-[#532C8C]"
-                  />
-                </div>
-              </div>
-
-              {/* SECCIÓN 2: DECLARACIÓN DE SALUD */}
-              <div className="bg-teal-50/40 border border-teal-100 rounded-2xl p-3.5 space-y-3.5">
-                <div className="flex items-center gap-2 border-b border-teal-100 pb-2">
-                  <span className="material-symbols-outlined text-[18px] text-[#00A896]">medical_information</span>
-                  <h4 className="font-extrabold text-[13px] text-[#008677] uppercase tracking-wide">
-                    Declaración de salud
-                  </h4>
-                </div>
-
-                {/* 7. Enfermedades */}
-                <div className="space-y-1.5">
-                  <label className="text-[12px] font-bold text-slate-800 block">
-                    <span className="text-rose-500">*</span> 7. ¿Qué enfermedades persistentes o crónicas le han diagnosticado?
-                  </label>
-                  <div className="flex flex-col gap-1.5">
-                    {CHRONIC_DISEASES.map(disease => {
-                      const checked = chronicDiseases.includes(disease);
-                      return (
-                        <label
-                          key={disease}
-                          className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-[12px] cursor-pointer transition-all ${
-                            checked
-                              ? 'bg-teal-600 text-white border-teal-600 font-bold'
-                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 font-medium'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleDisease(disease)}
-                            className="accent-white w-4 h-4 shrink-0"
-                          />
-                          <span className="leading-snug">{disease}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* 8. Otra enfermedad */}
-                <div className="space-y-1.5">
-                  <label className="text-[12px] font-bold text-slate-800 block">
-                    8. Si indicó otra enfermedad persistente o crónica, especifique cuál
-                  </label>
-                  <input
-                    type="text"
-                    value={otherDiseaseDetail}
-                    onChange={(e) => setOtherDiseaseDetail(e.target.value)}
-                    placeholder="Opcional: especifica cuál enfermedad"
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-900 text-[13px] font-medium placeholder:text-slate-400 focus:outline-none focus:border-[#00A896]"
-                  />
-                </div>
-
-                {/* 9. Cirugías */}
-                <div className="space-y-1.5">
-                  <label className="text-[12px] font-bold text-slate-800 block">
-                    <span className="text-rose-500">*</span> 9. ¿Se ha sometido a alguna cirugía?
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {['Sí', 'No'].map(opt => (
-                      <label
-                        key={opt}
-                        className={`flex items-center justify-center gap-2 px-3 py-2 rounded-xl border text-[12px] cursor-pointer transition-all ${
-                          hadSurgery === opt
-                            ? 'bg-[#00A896] text-white border-[#00A896] font-bold'
-                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 font-medium'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="hadSurgery"
-                          value={opt}
-                          checked={hadSurgery === opt}
-                          onChange={() => setHadSurgery(opt)}
-                          className="accent-white"
-                        />
-                        <span>{opt}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 10. Detalle cirugías */}
-                <div className="space-y-1.5">
-                  <label className="text-[12px] font-bold text-slate-800 block">
-                    10. Indique qué cirugía o cirugías tuvo y, si lo recuerda, el año aproximado
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={surgeryDetail}
-                    onChange={(e) => setSurgeryDetail(e.target.value)}
-                    placeholder="Incluya únicamente la información necesaria para describir sus antecedentes quirúrgicos."
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-900 text-[12px] font-medium placeholder:text-slate-400 focus:outline-none focus:border-[#00A896]"
-                  />
-                </div>
-
-                {/* 11. Medicamentos continuos */}
-                <div className="space-y-1.5">
-                  <label className="text-[12px] font-bold text-slate-800 block">
-                    <span className="text-rose-500">*</span> 11. ¿Utiliza actualmente medicamentos de forma continua o crónica?
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {['Sí', 'No'].map(opt => (
-                      <label
-                        key={opt}
-                        className={`flex items-center justify-center gap-2 px-3 py-2 rounded-xl border text-[12px] cursor-pointer transition-all ${
-                          takesChronicMeds === opt
-                            ? 'bg-[#00A896] text-white border-[#00A896] font-bold'
-                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 font-medium'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="takesChronicMeds"
-                          value={opt}
-                          checked={takesChronicMeds === opt}
-                          onChange={() => setTakesChronicMeds(opt)}
-                          className="accent-white"
-                        />
-                        <span>{opt}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 12. Nombre medicamentos */}
-                <div className="space-y-1.5">
-                  <label className="text-[12px] font-bold text-slate-800 block">
-                    12. Indique el nombre de los medicamentos y el motivo por el que los utiliza
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={chronicMedsDetail}
-                    onChange={(e) => setChronicMedsDetail(e.target.value)}
-                    placeholder="Puede incluir la dosis si la conoce."
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-900 text-[12px] font-medium placeholder:text-slate-400 focus:outline-none focus:border-[#00A896]"
-                  />
-                </div>
-
-                {/* 13. Estatura y Peso */}
-                <div className="space-y-1.5">
-                  <label className="text-[12px] font-bold text-slate-800 block">
-                    <span className="text-rose-500">*</span> 13. Estatura y Peso actual
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="relative">
-                      <input
-                        type="number"
-                        min="40"
-                        max="250"
-                        required
-                        value={heightCm}
-                        onChange={(e) => setHeightCm(e.target.value)}
-                        placeholder="Ej. 172"
-                        className="w-full bg-white border border-slate-200 rounded-xl pl-3 pr-10 py-2 text-slate-900 text-[13px] font-semibold focus:outline-none focus:border-[#00A896]"
-                      />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">cm</span>
-                    </div>
-                    <div className="relative">
-                      <input
-                        type="number"
-                        min="10"
-                        max="350"
-                        step="0.1"
-                        required
-                        value={weightKg}
-                        onChange={(e) => setWeightKg(e.target.value)}
-                        placeholder="Ej. 74"
-                        className="w-full bg-white border border-slate-200 rounded-xl pl-3 pr-10 py-2 text-slate-900 text-[13px] font-semibold focus:outline-none focus:border-[#00A896]"
-                      />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">kg</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 14. Otro dato de salud */}
-                <div className="space-y-1.5">
-                  <label className="text-[12px] font-bold text-slate-800 block">
-                    14. ¿Desea añadir algún otro dato de salud relevante para evaluar la solicitud?
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={otherHealthNote}
-                    onChange={(e) => setOtherHealthNote(e.target.value)}
-                    placeholder="Opcional: alergias, observaciones médicas adicionales, etc."
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-900 text-[12px] font-medium placeholder:text-slate-400 focus:outline-none focus:border-[#00A896]"
-                  />
-                </div>
-              </div>
-
-              {/* SECCIÓN 3: CONTACTOS DE EMERGENCIA (OPCIONAL - 3 OPCIONES) */}
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="material-symbols-outlined text-[18px] text-[#00A896]">contact_emergency</span>
-                    <h4 className="font-extrabold text-[12px] text-slate-800 uppercase tracking-wide">
-                      Contactos de Emergencia
-                    </h4>
-                  </div>
-                  <span className="text-[10px] font-bold text-slate-500 bg-white px-2 py-0.5 rounded-full border border-slate-200">
-                    Opcional (Hasta 3)
-                  </span>
-                </div>
-
-                {emergencyContacts.map((contact, idx) => (
-                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-white p-2.5 rounded-xl border border-slate-200">
+                  <div className="col-span-2 sm:col-span-1">
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Idiomas (Opcional)</label>
                     <input
                       type="text"
-                      value={contact.name}
-                      onChange={(e) => updateEmergencyContact(idx, 'name', e.target.value)}
-                      placeholder={`Contacto ${idx + 1}: Nombre y parentesco`}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-900 text-[12px] font-medium focus:outline-none focus:border-[#00A896]"
+                      value={languages}
+                      onChange={(e) => setLanguages(e.target.value)}
+                      placeholder="Ej. Español, Inglés"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-[12px] font-semibold text-slate-900 focus:outline-none focus:border-blue-600"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 2. ALERTAS Y DIRECTIVAS MÉDICAS (OPCIONALES) */}
+              <div className="bg-rose-50/40 border border-rose-200/80 rounded-2xl p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between border-b border-rose-200/60 pb-1.5">
+                  <h4 className="font-extrabold text-[12px] text-rose-800 uppercase tracking-wider">
+                    2. Directivas Médicas (Opcional)
+                  </h4>
+                </div>
+                <div className="flex flex-col gap-1.5 text-[12px]">
+                  <label className="flex items-center gap-2.5 bg-white px-3 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                    <input type="checkbox" checked={organDonor} onChange={(e) => setOrganDonor(e.target.checked)} className="accent-sky-600 w-4 h-4" />
+                    <span className="font-bold text-slate-800">Donante de Órganos</span>
+                  </label>
+                  <label className="flex items-center gap-2.5 bg-white px-3 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                    <input type="checkbox" checked={dnr} onChange={(e) => setDnr(e.target.checked)} className="accent-rose-600 w-4 h-4" />
+                    <span className="font-bold text-slate-800">No Reanimar (DNR)</span>
+                  </label>
+                  <label className="flex items-center gap-2.5 bg-white px-3 py-2 rounded-xl border border-slate-200 cursor-pointer">
+                    <input type="checkbox" checked={transfusionRestriction} onChange={(e) => setTransfusionRestriction(e.target.checked)} className="accent-rose-600 w-4 h-4" />
+                    <span className="font-bold text-slate-800">Restricción de Transfusión</span>
+                  </label>
+                </div>
+              </div>
+
+              {/* 3. INFORMACIÓN CLÍNICA (OPCIONALES) */}
+              <div className="bg-blue-50/40 border border-blue-100 rounded-2xl p-3.5 space-y-2.5">
+                <h4 className="font-extrabold text-[12px] text-blue-900 uppercase tracking-wider border-b border-blue-100 pb-1.5">
+                  3. Información Clínica (Opcional)
+                </h4>
+
+                <div>
+                  <label className="text-[11px] font-bold text-rose-700 block mb-1">Alergias Clínicas Graves</label>
+                  <input
+                    type="text"
+                    value={allergies}
+                    onChange={(e) => setAllergies(e.target.value)}
+                    placeholder="Ej. Penicilina, Rinitis (dejar vacío si Ninguna)"
+                    className="w-full bg-white border border-rose-200 rounded-xl px-3 py-2 text-[12px] font-semibold text-slate-900 focus:outline-none focus:border-rose-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Implantes Médicos y Prótesis</label>
+                    <input
+                      type="text"
+                      value={implants}
+                      onChange={(e) => setImplants(e.target.value)}
+                      placeholder="Ninguno"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[12px] font-medium text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Necesidades de Comunicación</label>
+                    <input
+                      type="text"
+                      value={communicationNeeds}
+                      onChange={(e) => setCommunicationNeeds(e.target.value)}
+                      placeholder="Ninguno"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[12px] font-medium text-slate-900"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold text-slate-700 block mb-1">Condiciones Médicas Crónicas</label>
+                  <input
+                    type="text"
+                    value={chronicConditions}
+                    onChange={(e) => setChronicConditions(e.target.value)}
+                    placeholder="Ej. Hipertensión, Asma (dejar vacío si Ninguna)"
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[12px] font-medium text-slate-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold text-slate-700 block mb-1">Medicamentos y Dosis</label>
+                  <input
+                    type="text"
+                    value={medications}
+                    onChange={(e) => setMedications(e.target.value)}
+                    placeholder="Ej. Losartán 50mg (dejar vacío si Ninguno)"
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[12px] font-medium text-slate-900"
+                  />
+                </div>
+              </div>
+
+              {/* 4. SEGURO DE SALUD (OPCIONAL) */}
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
+                <h4 className="font-extrabold text-[12px] text-slate-800 uppercase tracking-wider border-b border-slate-200 pb-1.5">
+                  4. Seguro de Salud (Opcional)
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">Compañía de Seguro</label>
+                    <input
+                      type="text"
+                      value={insuranceCompany}
+                      onChange={(e) => setInsuranceCompany(e.target.value)}
+                      placeholder="Ej. Seguros Constitución"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[12px] font-medium text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-700 block mb-1">N° de Póliza</label>
+                    <input
+                      type="text"
+                      value={insurancePolicyNumber}
+                      onChange={(e) => setInsurancePolicyNumber(e.target.value)}
+                      placeholder="Ej. 9057191"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-[12px] font-mono font-medium text-slate-900"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 5. CONTACTOS DE EMERGENCIA */}
+              <div className="bg-teal-50/50 border border-teal-200 rounded-2xl p-3.5 space-y-2.5">
+                <h4 className="font-extrabold text-[12px] text-teal-900 uppercase tracking-wider border-b border-teal-200 pb-1.5">
+                  5. Contactos de Emergencia
+                </h4>
+
+                <div className="bg-white p-2.5 rounded-xl border border-teal-100 space-y-2">
+                  <span className="text-[10px] font-extrabold text-teal-700 uppercase block">Contacto Principal *</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={contact1Name}
+                      onChange={(e) => setContact1Name(e.target.value)}
+                      placeholder="Nombre completo *"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-[12px] font-semibold text-slate-900"
                     />
                     <input
                       type="tel"
-                      value={contact.phone}
-                      onChange={(e) => updateEmergencyContact(idx, 'phone', e.target.value)}
-                      placeholder={`Teléfono ${idx + 1} (Opcional)`}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-900 text-[12px] font-medium focus:outline-none focus:border-[#00A896]"
+                      required
+                      value={contact1Phone}
+                      onChange={(e) => setContact1Phone(e.target.value)}
+                      placeholder="Teléfono *"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-[12px] font-mono font-semibold text-slate-900"
                     />
                   </div>
-                ))}
+                </div>
+
+                <div className="bg-white p-2.5 rounded-xl border border-slate-200 space-y-2">
+                  <span className="text-[10px] font-bold text-slate-500 uppercase block">Contacto Secundario (Opcional)</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={contact2Name}
+                      onChange={(e) => setContact2Name(e.target.value)}
+                      placeholder="Nombre (Opcional)"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-[12px] font-medium text-slate-900"
+                    />
+                    <input
+                      type="tel"
+                      value={contact2Phone}
+                      onChange={(e) => setContact2Phone(e.target.value)}
+                      placeholder="Teléfono (Opcional)"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-[12px] font-mono font-medium text-slate-900"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 6. BÓVEDA DE DOCUMENTOS (OPCIONAL) */}
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
+                  <h4 className="font-extrabold text-[12px] text-slate-800 uppercase tracking-wider">
+                    6. Bóveda de Documentos (Opcional)
+                  </h4>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Sube informes médicos, récipes o pólizas (imágenes o PDF livianos).
+                </p>
+                <input
+                  type="file"
+                  multiple
+                  accept="image/*,application/pdf"
+                  onChange={handleDocumentUpload}
+                  className="text-[11px] text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer w-full"
+                />
+                {documents.length > 0 && (
+                  <div className="space-y-1.5 pt-1">
+                    {documents.map((doc, idx) => (
+                      <div key={idx} className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 flex items-center justify-between text-[11px]">
+                        <span className="font-semibold text-slate-700 truncate">{doc.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => removeDocument(idx)}
+                          className="text-rose-600 font-bold hover:underline ml-2 cursor-pointer"
+                        >
+                          Quitar
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {formError && (
@@ -689,12 +558,12 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
               <button
                 type="submit"
                 disabled={loading}
-                className="mt-1 w-full bg-[#00A896] hover:bg-[#008677] active:scale-[0.98] text-white font-extrabold text-[13px] py-3.5 rounded-xl flex items-center justify-center gap-2 uppercase tracking-wider shadow-md transition-all cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
+                className="mt-1 w-full bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-extrabold text-[13px] py-3.5 rounded-xl flex items-center justify-center gap-2 uppercase tracking-wider shadow-md transition-all cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed"
               >
                 <span className={`material-symbols-outlined text-[19px] ${loading ? 'animate-spin' : ''}`}>
                   {loading ? 'sync' : 'verified_user'}
                 </span>
-                <span>{loading ? 'Verificando SKU y vinculando...' : 'CONTINUAR Y ACTIVAR'}</span>
+                <span>{loading ? 'Guardando Ficha y Activando...' : 'CONTINUAR Y ACTIVAR'}</span>
               </button>
 
               <button
@@ -705,11 +574,6 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
                 Hacerlo más tarde
               </button>
             </form>
-
-            <div className="mt-2 pt-2.5 border-t border-slate-100 flex items-center justify-center gap-1.5 text-slate-400 text-[11px] text-center leading-tight">
-              <span className="material-symbols-outlined text-[14px] text-slate-500 shrink-0">lock</span>
-              <span>Tus datos están protegidos y vinculados a tu código SKU oficial de Escudo Vial.</span>
-            </div>
           </div>
         ) : (
           <div className="flex flex-col items-center text-center w-full py-2">
@@ -726,26 +590,26 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
             </span>
 
             <h3 className="text-slate-900 font-extrabold text-[20px] tracking-tight leading-tight">
-              ¡QR Activado con Éxito!
+              ¡Ficha Médica Activada!
             </h3>
 
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 mt-3 w-full text-left space-y-2">
               <div className="flex items-center justify-between border-b border-slate-200/80 pb-2">
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">SKU Vinculado</span>
-                <span className="text-[12px] font-extrabold font-mono text-[#532C8C] bg-purple-50 px-2 py-0.5 rounded border border-purple-100">
+                <span className="text-[12px] font-extrabold font-mono text-[#4B2C84] bg-purple-50 px-2 py-0.5 rounded border border-purple-100">
                   {effectiveSku}
                 </span>
               </div>
               <div className="flex items-center justify-between border-b border-slate-200/80 pb-2">
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Titular</span>
                 <span className="text-[12px] font-bold text-slate-800">
-                  {currentQr?.holder?.name || [firstName, lastName1, lastName2].filter(Boolean).join(' ')}
+                  {currentQr?.holder?.name || `${firstName} ${lastName}`.trim()}
                 </span>
               </div>
               <div className="flex items-center justify-between border-b border-slate-200/80 pb-2">
-                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Teléfono</span>
-                <span className="text-[12px] font-bold text-slate-800">
-                  {currentQr?.holder?.phone || `${phoneCountry} ${phone}`}
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Grupo Sanguíneo</span>
+                <span className="text-[12px] font-black text-rose-700">
+                  {currentQr?.holder?.bloodType || bloodType}
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -756,14 +620,10 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
               </div>
             </div>
 
-            <p className="text-slate-600 text-[12px] mt-3 leading-snug">
-              Tu sticker físico ha sido vinculado satisfactoriamente. En caso de incidente, cualquier persona u operador podrá socorrerte escaneando tu código.
-            </p>
-
             <button
               type="button"
               onClick={onClose}
-              className="mt-4 w-full bg-[#00A896] hover:bg-[#008677] active:scale-[0.98] text-white font-extrabold text-[13px] py-3 rounded-xl flex items-center justify-center gap-2 uppercase tracking-wider shadow-md transition-all cursor-pointer"
+              className="mt-4 w-full bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-extrabold text-[13px] py-3 rounded-xl flex items-center justify-center gap-2 uppercase tracking-wider shadow-md transition-all cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">done_all</span>
               <span>ENTENDIDO</span>

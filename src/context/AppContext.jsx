@@ -736,32 +736,28 @@ export function AppProvider({ children }) {
   const activateQr = async (payload) => {
     const {
       sku,
-      phone,
-      name = "Usuario Escudo Vial",
-      firstName = "",
-      lastName1 = "",
-      lastName2 = "",
-      ageGroup = "",
-      customAge = "",
-      gender = "",
-      occupation = "",
-      phoneCountry = "+58",
-      email = "",
-      chronicDiseases = [],
-      otherDiseaseDetail = "",
-      hadSurgery = "",
-      surgeryDetail = "",
-      takesChronicMeds = "",
-      chronicMedsDetail = "",
-      heightCm = "",
-      weightKg = "",
-      otherHealthNote = "",
+      photoUrl = '',
+      firstName = '',
+      lastName = '',
+      name = '',
+      cedula = '',
+      birthDate = '',
+      gender = '',
+      languages = '',
+      bloodType = 'O+',
+      organDonor = false,
+      dnr = false,
+      transfusionRestriction = false,
+      allergies = '',
+      implants = '',
+      communicationNeeds = '',
+      chronicConditions = '',
+      medications = '',
+      insuranceCompany = '',
+      insurancePolicyNumber = '',
+      phone = '',
       emergencyContacts = [],
-      cedula = "",
-      vehicle = "",
-      plate = "",
-      bloodType = "",
-      emergencyContact = ""
+      documents = []
     } = payload;
 
     const targetSku = (sku || activeSku).replace(/[#-]/g, '').toUpperCase();
@@ -773,48 +769,41 @@ export function AppProvider({ children }) {
       // Ignorar
     }
 
-    const fullName = name && name !== "Usuario Escudo Vial"
-      ? name
-      : [firstName, lastName1, lastName2].filter(Boolean).join(' ').trim() || "Usuario Escudo Vial";
-
+    const fullName = name.trim() || [firstName.trim(), lastName.trim()].filter(Boolean).join(' ') || 'Usuario Escudo Vial';
     const validContacts = Array.isArray(emergencyContacts)
       ? emergencyContacts.filter(c => (c.name || '').trim() || (c.phone || '').trim())
       : [];
-
     const firstEmergency = validContacts[0] || {};
-    const fullPhone = phoneCountry && phone && !String(phone).startsWith('+')
-      ? `${phoneCountry} ${phone}`.trim()
-      : (phone || '');
+    const validDocs = Array.isArray(documents) ? documents : [];
 
     const holderPayload = {
       name: fullName,
-      firstName,
-      lastName1,
-      lastName2,
-      ageGroup,
-      customAge,
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      photoUrl,
+      cedula: cedula.trim(),
+      birthDate,
       gender,
-      occupation,
-      phoneCountry,
-      phone: fullPhone,
-      email,
-      chronicDiseases,
-      otherDiseaseDetail,
-      hadSurgery,
-      surgeryDetail,
-      takesChronicMeds,
-      chronicMedsDetail,
-      heightCm,
-      weightKg,
-      otherHealthNote,
+      languages: languages.trim(),
+      bloodType: bloodType || 'O+',
+      organDonor: Boolean(organDonor),
+      dnr: Boolean(dnr),
+      transfusionRestriction: Boolean(transfusionRestriction),
+      allergies: allergies.trim(),
+      implants: implants.trim(),
+      communicationNeeds: communicationNeeds.trim(),
+      chronicConditions: chronicConditions.trim(),
+      medications: medications.trim(),
+      insuranceCompany: insuranceCompany.trim(),
+      insurancePolicyNumber: insurancePolicyNumber.trim(),
+      phone: phone.trim() || firstEmergency.phone || '',
       emergencyContacts: validContacts,
-      cedula,
-      vehicle,
-      plate,
-      bloodType,
-      emergencyContactName: firstEmergency.name || emergencyContact || "",
-      emergencyContactPhone: firstEmergency.phone || "",
-      insurancePolicy: `Póliza Escudo Vial 24/7 #${targetSku}`
+      documents: validDocs,
+      emergencyContactName: firstEmergency.name || 'Contacto de Emergencia',
+      emergencyContactPhone: firstEmergency.phone || phone.trim() || '',
+      insurancePolicy: insurancePolicyNumber.trim()
+        ? `${insuranceCompany.trim() || 'Seguro'} #${insurancePolicyNumber.trim()}`
+        : `Póliza Escudo Vial 24/7 #${targetSku}`
     };
 
     let updatedObj = null;

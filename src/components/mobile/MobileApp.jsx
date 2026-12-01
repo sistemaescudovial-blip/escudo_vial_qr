@@ -7,6 +7,7 @@ import ActionCards from './ActionCards';
 import BottomNav from './BottomNav';
 import { Truck, Radio, ChevronRight, MessageSquare, Star } from 'lucide-react';
 
+import MedicalProfileCard from './MedicalProfileCard';
 import ModalActivarQr from './ModalActivarQr';
 import ModalReportar from './ModalReportar';
 import ModalSos from './ModalSos';
@@ -125,7 +126,7 @@ export default function MobileApp({ showSimulatorBar = false }) {
                 ¡Bienvenido a Escudo Vial!
               </h2>
               <p className="text-slate-500 text-xs font-medium leading-relaxed max-w-xs mt-2">
-                Has escaneado un sticker oficial. Para habilitar tu <strong>botón de auxilio S.O.S satelital</strong> y cobertura 24/7, registra tu vehículo a continuación:
+                Has escaneado un sticker oficial. Para habilitar tu <strong>botón de auxilio S.O.S satelital</strong> y cobertura 24/7, registra tu ficha médica y de emergencia a continuación:
               </p>
 
               {/* Botón Principal de Vinculación */}
@@ -294,6 +295,9 @@ export default function MobileApp({ showSimulatorBar = false }) {
                 onOpenQrModal={() => setIsQrModalOpen(true)}
                 onOpenReportModal={() => setIsReportModalOpen(true)}
               />
+
+              {/* Ficha Médica de Emergencia Completa */}
+              <MedicalProfileCard holder={currentQr?.holder} />
 
               {/* Mapa GPS en Vivo (Gratuito con Leaflet / OpenStreetMap) */}
               <div className="w-full pb-24">

@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ClientDetailModal, ClientEditModal } from './ClientModals';
+import { calculateAgeFromBirthDate } from '../../utils/profileHelpers';
 import {
   Users,
   Search,
@@ -8,16 +9,16 @@ import {
   Edit3,
   Trash2,
   Phone,
-  Mail,
-  HeartPulse,
-  AlertTriangle
+  ShieldAlert,
+  AlertTriangle,
+  FileText
 } from 'lucide-react';
 
 export default function ClientsManagerView({ searchQuery = '' }) {
   const { qrList, updateQrHolder, unlinkClientFromQr, deleteQr } = useApp();
 
   const [localSearch, setLocalSearch] = useState('');
-  const [healthFilter, setHealthFilter] = useState('all'); // 'all' | 'diseases' | 'surgery' | 'meds'
+  const [filterType, setFilterType] = useState('all'); // 'all' | 'alerts' | 'dnr' | 'docs'
   const [viewingClient, setViewingClient] = useState(null);
   const [editingClient, setEditingClient] = useState(null);
   const [deletingClient, setDeletingClient] = useState(null);
@@ -32,14 +33,14 @@ export default function ClientsManagerView({ searchQuery = '' }) {
     return clients.filter(q => {
       const h = q.holder || {};
 
-      if (healthFilter === 'diseases') {
-        const diseases = Array.isArray(h.chronicDiseases) ? h.chronicDiseases : [];
-        const hasDisease = diseases.some(d => d && d !== 'Ninguna de las anteriores');
-        if (!hasDisease && !h.otherDiseaseDetail) return false;
-      } else if (healthFilter === 'surgery') {
-        if (h.hadSurgery !== 'Sí') return false;
-      } else if (healthFilter === 'meds') {
-        if (h.takesChronicMeds !== 'Sí') return false;
+      if (filterType === 'alerts') {
+        const hasAllergy = h.allergies && h.allergies.toLowerCase() !== 'ninguna';
+        const hasCond = h.chronicConditions && h.chronicConditions.toLowerCase() !== 'ninguna';
+        if (!hasAllergy && !hasCond) return false;
+      } else if (filterType === 'dnr') {
+        if (!h.dnr && !h.transfusionRestriction) return false;
+      } else if (filterType === 'docs') {
+        if (!Array.isArray(h.documents) || h.documents.length === 0) return false;
       }
 
       if (!effectiveSearch) return true;
@@ -47,15 +48,14 @@ export default function ClientsManagerView({ searchQuery = '' }) {
       const haystack = [
         q.sku,
         h.name,
+        h.cedula,
+        h.bloodType,
         h.phone,
-        h.email,
-        h.occupation,
-        h.ageGroup,
-        h.customAge,
-        ...(Array.isArray(h.chronicDiseases) ? h.chronicDiseases : []),
-        h.otherDiseaseDetail,
-        h.surgeryDetail,
-        h.chronicMedsDetail
+        h.insuranceCompany,
+        h.insurancePolicyNumber,
+        h.allergies,
+        h.chronicConditions,
+        h.medications
       ]
         .filter(Boolean)
         .join(' ')
@@ -63,7 +63,7 @@ export default function ClientsManagerView({ searchQuery = '' }) {
 
       return haystack.includes(effectiveSearch);
     });
-  }, [clients, healthFilter, effectiveSearch]);
+  }, [clients, filterType, effectiveSearch]);
 
   return (
     <div className="space-y-5 animate-in fade-in duration-300">
@@ -71,7 +71,7 @@ export default function ClientsManagerView({ searchQuery = '' }) {
       <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-xs flex flex-col gap-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-purple-50 text-[#532C8C] flex items-center justify-center border border-purple-100 shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0">
               <Users className="w-6 h-6" />
             </div>
             <div>
@@ -79,44 +79,43 @@ export default function ClientsManagerView({ searchQuery = '' }) {
                 <h2 className="text-lg font-black text-slate-900 tracking-tight">
                   Gestión de Clientes
                 </h2>
-                <span className="bg-[#532C8C] text-white text-xs font-extrabold px-2.5 py-0.5 rounded-full">
+                <span className="bg-blue-600 text-white text-xs font-extrabold px-2.5 py-0.5 rounded-full">
                   {clients.length}
                 </span>
               </div>
               <p className="text-xs text-slate-500">
-                Busca, consulta, modifica o elimina las fichas personales y médicas de tus clientes vinculados.
+                Busca, consulta, modifica, completa o elimina la ficha médica, seguro y documentos de tus clientes.
               </p>
             </div>
           </div>
 
-          {/* Buscador dedicado */}
           <div className="relative w-full sm:w-80">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={localSearch}
               onChange={(e) => setLocalSearch(e.target.value)}
-              placeholder="Buscar por nombre, SKU, teléfono, correo..."
-              className="w-full bg-slate-50 border border-slate-200 rounded-2xl pl-10 pr-4 py-2.5 text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#532C8C] focus:bg-white transition-all"
+              placeholder="Buscar por nombre, DNI, SKU, sangre, póliza..."
+              className="w-full bg-slate-50 border border-slate-200 rounded-2xl pl-10 pr-4 py-2.5 text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white transition-all"
             />
           </div>
         </div>
 
-        {/* Filtros rápidos de salud */}
+        {/* Filtros rápidos */}
         <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100">
           {[
             { id: 'all', label: `Todos los Clientes (${clients.length})` },
-            { id: 'diseases', label: 'Con Enfermedades Crónicas' },
-            { id: 'surgery', label: 'Con Cirugías Previas' },
-            { id: 'meds', label: 'Medicamentos Continuos' }
+            { id: 'alerts', label: 'Con Alergias o Condiciones' },
+            { id: 'dnr', label: 'Directivas (DNR / Transfusión)' },
+            { id: 'docs', label: 'Con Documentos en Bóveda' }
           ].map(f => (
             <button
               key={f.id}
               type="button"
-              onClick={() => setHealthFilter(f.id)}
+              onClick={() => setFilterType(f.id)}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                healthFilter === f.id
-                  ? 'bg-[#532C8C] text-white shadow-xs'
+                filterType === f.id
+                  ? 'bg-blue-600 text-white shadow-xs'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
               }`}
             >
@@ -135,7 +134,7 @@ export default function ClientsManagerView({ searchQuery = '' }) {
               No hay clientes registrados que coincidan con tu búsqueda
             </p>
             <p className="text-xs text-slate-400 max-w-md">
-              Cuando una persona escanee un sticker nuevo y complete su formulario de vinculación, aparecerá automáticamente aquí con todos sus datos.
+              Cuando una persona escanee un sticker nuevo y complete su ficha médica de activación, aparecerá automáticamente aquí.
             </p>
           </div>
         ) : (
@@ -143,102 +142,105 @@ export default function ClientsManagerView({ searchQuery = '' }) {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-200 text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
-                  <th className="py-3.5 px-4">SKU</th>
-                  <th className="py-3.5 px-4">Cliente</th>
-                  <th className="py-3.5 px-4">Contacto</th>
-                  <th className="py-3.5 px-4">Salud (Resumen)</th>
-                  <th className="py-3.5 px-4">Emergencia</th>
+                  <th className="py-3.5 px-4">SKU / Sangre</th>
+                  <th className="py-3.5 px-4">Cliente / DNI</th>
+                  <th className="py-3.5 px-4">Alertas Clínicas</th>
+                  <th className="py-3.5 px-4">Seguro / Póliza</th>
+                  <th className="py-3.5 px-4">Contactos / Bóveda</th>
                   <th className="py-3.5 px-4 text-right">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
                 {filteredClients.map(q => {
                   const h = q.holder || {};
-                  const ageText = h.ageGroup === 'Solo colocar la edad' && h.customAge
-                    ? `${h.customAge} años`
-                    : (h.ageGroup || '—');
-                  const diseases = Array.isArray(h.chronicDiseases)
-                    ? h.chronicDiseases.filter(d => d !== 'Ninguna de las anteriores')
-                    : [];
-                  const contacts = Array.isArray(h.emergencyContacts)
-                    ? h.emergencyContacts
-                    : (h.emergencyContactName || h.emergencyContactPhone ? [{ name: h.emergencyContactName, phone: h.emergencyContactPhone }] : []);
+                  const age = calculateAgeFromBirthDate(h.birthDate);
+                  const contactsCount = Array.isArray(h.emergencyContacts) ? h.emergencyContacts.length : (h.phone ? 1 : 0);
+                  const docsCount = Array.isArray(h.documents) ? h.documents.length : 0;
 
                   return (
                     <tr key={q.sku} className="hover:bg-slate-50/70 transition-colors">
                       <td className="py-3.5 px-4 align-top">
-                        <span className="font-mono font-extrabold text-[#532C8C] bg-purple-50 border border-purple-100 px-2 py-1 rounded-lg text-xs inline-block">
-                          {q.sku}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-extrabold text-[#4B2C84] bg-purple-50 border border-purple-100 px-2 py-1 rounded-lg text-xs">
+                            {q.sku}
+                          </span>
+                          <span className="font-black text-rose-700 bg-rose-50 border border-rose-200 px-2 py-1 rounded-lg text-xs">
+                            {h.bloodType || 'O+'}
+                          </span>
+                        </div>
                       </td>
 
                       <td className="py-3.5 px-4 align-top">
-                        <div className="font-extrabold text-slate-900 text-sm">
-                          {h.name || 'Sin nombre'}
-                        </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
-                          <span>{h.gender || '—'}</span>
-                          <span>•</span>
-                          <span>{ageText}</span>
-                          {h.occupation && (
-                            <>
-                              <span>•</span>
-                              <span className="text-slate-600 font-medium">{h.occupation}</span>
-                            </>
+                        <div className="flex items-center gap-2.5">
+                          {h.photoUrl && (
+                            <img src={h.photoUrl} alt={h.name} className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0" />
                           )}
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-4 align-top space-y-1">
-                        <div className="flex items-center gap-1.5 font-mono font-semibold text-slate-800">
-                          <Phone className="w-3 h-3 text-[#00A896] shrink-0" />
-                          <span>{h.phone || 'Sin teléfono'}</span>
-                        </div>
-                        {h.email && (
-                          <div className="flex items-center gap-1.5 text-slate-600 text-[11px]">
-                            <Mail className="w-3 h-3 text-slate-400 shrink-0" />
-                            <span className="truncate max-w-[180px]">{h.email}</span>
+                          <div>
+                            <div className="font-extrabold text-slate-900 text-sm">
+                              {h.name || 'Sin nombre'}
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              {h.cedula ? `DNI: ${h.cedula}` : 'Sin DNI'}
+                              {age !== null ? ` • ${age} años` : ''}
+                              {h.gender ? ` • ${h.gender}` : ''}
+                            </div>
                           </div>
-                        )}
+                        </div>
                       </td>
 
                       <td className="py-3.5 px-4 align-top">
                         <div className="flex flex-wrap gap-1">
-                          {(h.heightCm || h.weightKg) && (
-                            <span className="bg-slate-100 text-slate-700 font-mono font-bold px-2 py-0.5 rounded-md text-[10px]">
-                              {h.heightCm || '—'}cm / {h.weightKg || '—'}kg
-                            </span>
-                          )}
-                          {diseases.length > 0 && (
+                          {h.allergies && h.allergies.toLowerCase() !== 'ninguna' && (
                             <span className="bg-rose-50 text-rose-700 border border-rose-200 font-bold px-2 py-0.5 rounded-md text-[10px] inline-flex items-center gap-1">
-                              <HeartPulse className="w-3 h-3" />
-                              {diseases.length} {diseases.length === 1 ? 'condición' : 'condiciones'}
+                              <ShieldAlert className="w-3 h-3" />
+                              Alergia: {h.allergies}
                             </span>
                           )}
-                          {h.hadSurgery === 'Sí' && (
-                            <span className="bg-amber-50 text-amber-800 border border-amber-200 font-bold px-2 py-0.5 rounded-md text-[10px]">
-                              Cirugía: Sí
-                            </span>
-                          )}
-                          {h.takesChronicMeds === 'Sí' && (
+                          {h.chronicConditions && h.chronicConditions.toLowerCase() !== 'ninguna' && (
                             <span className="bg-blue-50 text-blue-700 border border-blue-200 font-bold px-2 py-0.5 rounded-md text-[10px]">
-                              Medicamentos: Sí
+                              {h.chronicConditions}
                             </span>
                           )}
-                          {!h.heightCm && !h.weightKg && diseases.length === 0 && h.hadSurgery !== 'Sí' && h.takesChronicMeds !== 'Sí' && (
-                            <span className="text-[11px] text-slate-400 italic">Sin observaciones</span>
+                          {h.dnr && (
+                            <span className="bg-rose-100 text-rose-800 font-extrabold px-2 py-0.5 rounded-md text-[10px]">
+                              DNR
+                            </span>
                           )}
+                          {h.organDonor && (
+                            <span className="bg-sky-50 text-sky-700 border border-sky-200 font-bold px-2 py-0.5 rounded-md text-[10px]">
+                              Donante
+                            </span>
+                          )}
+                          {(!h.allergies || h.allergies.toLowerCase() === 'ninguna') &&
+                            (!h.chronicConditions || h.chronicConditions.toLowerCase() === 'ninguna') &&
+                            !h.dnr && !h.organDonor && (
+                              <span className="text-[11px] text-slate-400 italic">Sin alertas</span>
+                            )}
                         </div>
                       </td>
 
                       <td className="py-3.5 px-4 align-top">
-                        {contacts.length > 0 ? (
-                          <span className="bg-teal-50 text-[#008677] border border-teal-200 font-bold px-2 py-0.5 rounded-md text-[11px] inline-block">
-                            {contacts.length} {contacts.length === 1 ? 'contacto' : 'contactos'}
-                          </span>
+                        {h.insuranceCompany || h.insurancePolicyNumber ? (
+                          <div>
+                            <div className="font-bold text-slate-800">{h.insuranceCompany || 'Seguro'}</div>
+                            {h.insurancePolicyNumber && (
+                              <div className="font-mono text-[11px] text-slate-500">N° {h.insurancePolicyNumber}</div>
+                            )}
+                          </div>
                         ) : (
-                          <span className="text-[11px] text-slate-400">Opcional (0)</span>
+                          <span className="text-[11px] text-slate-400 italic">No registrado</span>
                         )}
+                      </td>
+
+                      <td className="py-3.5 px-4 align-top space-y-1">
+                        <div className="flex items-center gap-1.5 text-slate-700 font-semibold">
+                          <Phone className="w-3 h-3 text-blue-600 shrink-0" />
+                          <span>{contactsCount} {contactsCount === 1 ? 'contacto' : 'contactos'}</span>
+                        </div>
+                        <div className="flex items-center gap-1.5 text-slate-500 text-[11px]">
+                          <FileText className="w-3 h-3 text-slate-400 shrink-0" />
+                          <span>{docsCount} {docsCount === 1 ? 'documento' : 'documentos'}</span>
+                        </div>
                       </td>
 
                       <td className="py-3.5 px-4 align-top">
@@ -247,14 +249,14 @@ export default function ClientsManagerView({ searchQuery = '' }) {
                             type="button"
                             onClick={() => setViewingClient(q)}
                             title="Ver Ficha Completa"
-                            className="p-2 rounded-xl bg-purple-50 hover:bg-purple-100 text-[#532C8C] transition-colors cursor-pointer"
+                            className="p-2 rounded-xl bg-purple-50 hover:bg-purple-100 text-[#4B2C84] transition-colors cursor-pointer"
                           >
                             <Eye className="w-4 h-4" />
                           </button>
                           <button
                             type="button"
                             onClick={() => setEditingClient(q)}
-                            title="Modificar Cliente"
+                            title="Modificar / Completar Ficha"
                             className="p-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-600 transition-colors cursor-pointer"
                           >
                             <Edit3 className="w-4 h-4" />
@@ -288,7 +290,7 @@ export default function ClientsManagerView({ searchQuery = '' }) {
         }}
       />
 
-      {/* Modal Editar Cliente */}
+      {/* Modal Editar / Completar Cliente */}
       <ClientEditModal
         qr={editingClient}
         onClose={() => setEditingClient(null)}
@@ -297,7 +299,7 @@ export default function ClientsManagerView({ searchQuery = '' }) {
         }}
       />
 
-      {/* Modal Confirmar Borrado / Desvinculación */}
+      {/* Modal Confirmar Eliminación */}
       {deletingClient && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in"
@@ -331,7 +333,7 @@ export default function ClientsManagerView({ searchQuery = '' }) {
               >
                 <span className="block">1. Borrar solo datos del cliente (Conservar sticker)</span>
                 <span className="text-[11px] font-medium text-amber-700 block mt-0.5">
-                  Limpia todos los datos personales/médicos y deja el QR disponible en stock para volver a vincularlo.
+                  Limpia la ficha médica/personal y devuelve el QR a stock disponible.
                 </span>
               </button>
 
