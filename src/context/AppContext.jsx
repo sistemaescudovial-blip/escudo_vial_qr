@@ -32,6 +32,53 @@ function savePrintedSkusMap(map) {
   }
 }
 
+function safeSetQrListStorage(list) {
+  try {
+    safeSetQrListStorage(list);
+  } catch (e) {
+    console.warn('localStorage quota exceeded for ev_qr_list, skipping local cache:', e);
+  }
+}
+
+async function fetchAllQrsFromSupabase() {
+  if (!supabase) return [];
+  const allRows = [];
+  const pageSize = 1000;
+  let from = 0;
+  while (true) {
+    const { data, error } = await supabase
+      .from('qrs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .range(from, from + pageSize - 1);
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    allRows.push(...data);
+    if (data.length < pageSize) break;
+    from += pageSize;
+  }
+  return allRows;
+}
+
+async function fetchAllSkusFromSupabase() {
+  if (!supabase) return [];
+  const allSkus = [];
+  const pageSize = 1000;
+  let from = 0;
+  while (true) {
+    const { data, error } = await supabase
+      .from('qrs')
+      .select('sku')
+      .range(from, from + pageSize - 1);
+    if (error) break;
+    if (!data || data.length === 0) break;
+    allSkus.push(...data.map(r => (r.sku || '').toUpperCase()).filter(Boolean));
+    if (data.length < pageSize) break;
+    from += pageSize;
+  }
+  return allSkus;
+}
+
 export function AppProvider({ children }) {
   const [qrList, setQrList] = useState(() => {
     const saved = localStorage.getItem('ev_qr_list');
@@ -191,7 +238,7 @@ export function AppProvider({ children }) {
     if (isSupabaseConfigured && supabase) {
       // MODO NUBE: Supabase PostgreSQL + Realtime WebSockets
       Promise.all([
-        supabase.from('qrs').select('*').order('created_at', { ascending: false }),
+        fetchAllQrsFromSupabase().then(data => ({ data })),
         supabase.from('emergencies').select('*').order('created_at', { ascending: false }),
         supabase.from('reports').select('*').order('created_at', { ascending: false })
       ]).then(([qrsRes, emgRes, repRes]) => {
@@ -230,24 +277,12 @@ export function AppProvider({ children }) {
               insurancePolicy: `Póliza Escudo Vial 24/7 #${cleanSku}`,
               isPrinted: false
             };
-            if (existingIdx >= 0) {
+            if (existingIdx >= 0 && !rawMappedQrs[existingIdx].holder?.name) {
               rawMappedQrs[existingIdx] = {
                 ...rawMappedQrs[existingIdx],
                 status: 'active',
                 holder: { ...(rawMappedQrs[existingIdx].holder || {}), ...activeHolder }
               };
-            } else {
-              rawMappedQrs.unshift({
-                sku: cleanSku,
-                category: 'Auto',
-                status: 'active',
-                scansCount: 1,
-                activatedAt: emg.createdAt || new Date().toISOString(),
-                holder: activeHolder,
-                lastLocation: emg.location || null,
-                isPrinted: false,
-                printedAt: null
-              });
             }
           }
         });
@@ -276,7 +311,7 @@ export function AppProvider({ children }) {
           }
           savePrintedSkusMap(printedMap);
           setQrList(deduped);
-          localStorage.setItem('ev_qr_list', JSON.stringify(deduped));
+          safeSetQrListStorage(deduped);
         }
       }).catch(err => {
         console.warn("Error cargando datos de Supabase:", err);
@@ -382,7 +417,7 @@ export function AppProvider({ children }) {
           if (!isMounted || !db) return;
           if (Array.isArray(db.qrList) && db.qrList.length > 0) {
             setQrList(db.qrList);
-            localStorage.setItem('ev_qr_list', JSON.stringify(db.qrList));
+            safeSetQrListStorage(db.qrList);
           }
           if (Array.isArray(db.emergencies)) {
             setEmergencies(db.emergencies);
@@ -484,7 +519,7 @@ export function AppProvider({ children }) {
   }, [soundEnabled]);
 
   useEffect(() => {
-    localStorage.setItem('ev_qr_list', JSON.stringify(qrList));
+    safeSetQrListStorage(qrList);
   }, [qrList]);
 
   useEffect(() => {
@@ -606,9 +641,43 @@ export function AppProvider({ children }) {
   };
 
   // 1. DISPARAR EMERGENCIA CON DESPACHO INMEDIATO A SUPABASE (0ms de retraso)
+  // 0. VERIFICAR AUTENTICIDAD DE UN QR EN SUPABASE (BLOQUEA CÓDIGOS INVENTADOS)
+  const verifyQrBySku = async (sku) => {
+    const cleanSku = (sku || '').replace(/[#-]/g, '').toUpperCase();
+    if (!cleanSku) return null;
+
+    const localMatch = qrList.find(q => q.sku.toUpperCase() === cleanSku);
+    if (localMatch) return localMatch;
+
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const { data, error } = await supabase
+          .from('qrs')
+          .select('*')
+          .eq('sku', cleanSku)
+          .maybeSingle();
+        if (!error && data) {
+          const mapped = mapQrFromDb(data);
+          setQrList(prev => (prev.some(q => q.sku.toUpperCase() === cleanSku) ? prev : [mapped, ...prev]));
+          return mapped;
+        }
+      } catch (e) {
+        console.warn('Error verificando QR en Supabase:', e);
+      }
+    }
+    return null;
+  };
+
   const triggerSos = async ({ sku, cedula, phone, reporterType, customAddress = null, detectedCoords = null }) => {
-    const targetSku = (sku || activeSku || 'EV8842VE').replace(/[#-]/g, '').toUpperCase();
-    const qrRecord = qrList.find(q => q.sku.toUpperCase() === targetSku);
+    const targetSku = (sku || activeSku || '').replace(/[#-]/g, '').toUpperCase();
+    let qrRecord = qrList.find(q => q.sku.toUpperCase() === targetSku);
+    if (!qrRecord) {
+      qrRecord = await verifyQrBySku(targetSku);
+    }
+    if (!qrRecord || qrRecord.status !== 'active') {
+      console.warn('Bloqueado S.O.S: QR no registrado o inactivo:', targetSku);
+      return null;
+    }
     const randomNum = Math.floor(1000 + Math.random() * 9000);
 
     const locationData = {
@@ -806,41 +875,33 @@ export function AppProvider({ children }) {
         : `Póliza Escudo Vial 24/7 #${targetSku}`
     };
 
-    let updatedObj = null;
+    // SEGURIDAD: Verificar que el SKU exista previamente en el sistema (generado en el Panel)
+    let verifiedQr = qrList.find(q => q.sku.replace(/[#-]/g, '').toUpperCase() === targetSku);
+    if (!verifiedQr) {
+      verifiedQr = await verifyQrBySku(targetSku);
+    }
+    if (!verifiedQr) {
+      throw new Error('Código QR no válido o no registrado en el sistema.');
+    }
+
+    let updatedObj = {
+      ...verifiedQr,
+      sku: targetSku,
+      status: 'active',
+      activatedAt: new Date().toISOString(),
+      scansCount: (verifiedQr.scansCount || 0) + 1,
+      lastLocation: locationData || verifiedQr.lastLocation,
+      holder: {
+        ...verifiedQr.holder,
+        ...holderPayload
+      }
+    };
 
     setQrList(prev => {
       const exists = prev.some(q => q.sku.replace(/[#-]/g, '').toUpperCase() === targetSku);
-      if (exists) {
-        return prev.map(q => {
-          if (q.sku.replace(/[#-]/g, '').toUpperCase() === targetSku) {
-            updatedObj = {
-              ...q,
-              sku: targetSku,
-              status: 'active',
-              activatedAt: new Date().toISOString(),
-              scansCount: (q.scansCount || 0) + 1,
-              lastLocation: locationData || q.lastLocation,
-              holder: {
-                ...q.holder,
-                ...holderPayload
-              }
-            };
-            return updatedObj;
-          }
-          return q;
-        });
-      } else {
-        updatedObj = {
-          sku: targetSku,
-          status: 'active',
-          category: 'Auto',
-          activatedAt: new Date().toISOString(),
-          scansCount: 1,
-          lastLocation: locationData,
-          holder: holderPayload
-        };
-        return [updatedObj, ...prev];
-      }
+      return exists
+        ? prev.map(q => (q.sku.replace(/[#-]/g, '').toUpperCase() === targetSku ? updatedObj : q))
+        : [updatedObj, ...prev];
     });
 
     if (updatedObj) {
@@ -973,28 +1034,42 @@ export function AppProvider({ children }) {
     return newReport;
   };
 
-  // 4. GENERACIÓN DE QRS POR LOTE (BATCH GENERATOR)
+  // 4. GENERACIÓN DE QRS POR LOTE (BATCH GENERATOR BLINDADO)
   const createBatchQrs = async (count = 10, prefix = 'EV', vehicleCategory = 'Auto', batchDescription = '') => {
     const newItems = [];
     const existingSkus = new Set(qrList.map(q => q.sku.toUpperCase()));
+
+    // Consultar todos los SKUs reales en Supabase para evitar colisiones o sobrescrituras
+    if (isSupabaseConfigured && supabase) {
+      const dbSkus = await fetchAllSkusFromSupabase();
+      dbSkus.forEach(s => existingSkus.add(s));
+    }
+
     const cleanPrefix = (prefix || 'EV').replace(/[#-]/g, '').toUpperCase();
     const nowIso = new Date().toISOString();
     const batchId = `LOTE-${String(Date.now()).slice(-6)}`;
     const cleanDescription = (batchDescription || '').trim();
 
+    let seqCounter = 1;
+
     for (let i = 1; i <= count; i++) {
       let candidateSku = '';
       if (cleanPrefix === 'EV' || cleanPrefix === 'EV2026') {
+        let attempts = 0;
         do {
           const rand = Math.floor(1000 + Math.random() * 9000);
           candidateSku = `EV${rand}VE`;
+          attempts++;
+          if (attempts > 5000) {
+            const rand6 = Math.floor(100000 + Math.random() * 900000);
+            candidateSku = `EV${rand6}VE`;
+          }
         } while (existingSkus.has(candidateSku.toUpperCase()));
       } else {
-        let counter = 1;
-        candidateSku = `${cleanPrefix}${String(counter).padStart(4, '0')}`;
+        candidateSku = `${cleanPrefix}${String(seqCounter).padStart(4, '0')}`;
         while (existingSkus.has(candidateSku.toUpperCase())) {
-          counter++;
-          candidateSku = `${cleanPrefix}${String(counter).padStart(4, '0')}`;
+          seqCounter++;
+          candidateSku = `${cleanPrefix}${String(seqCounter).padStart(4, '0')}`;
         }
       }
 
@@ -1019,15 +1094,18 @@ export function AppProvider({ children }) {
     setQrList(prev => [...newItems, ...prev]);
 
     if (isSupabaseConfigured && supabase && newItems.length > 0) {
-      try {
-        const dbQrs = newItems.map(mapQrToDb);
-        await supabase.from('qrs').upsert(dbQrs, { onConflict: 'sku' });
-      } catch (err) {
-        console.error("Error guardando lote en Supabase:", err);
+      const dbQrs = newItems.map(mapQrToDb);
+      for (let i = 0; i < dbQrs.length; i += 200) {
+        const chunk = dbQrs.slice(i, i + 200);
+        try {
+          const { error } = await supabase.from('qrs').upsert(chunk, { onConflict: 'sku' });
+          if (error) console.error('Error guardando bloque en Supabase:', error);
+        } catch (err) {
+          console.error('Error guardando lote en Supabase:', err);
+        }
       }
     }
 
-    syncServer('BATCH_QRS', newItems);
     return newItems;
   };
 
@@ -1451,6 +1529,7 @@ export function AppProvider({ children }) {
         loginAdmin,
         logoutAdmin,
         triggerSos,
+        verifyQrBySku,
         activateQr,
         updateQrHolder,
         unlinkClientFromQr,

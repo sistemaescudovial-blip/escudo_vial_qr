@@ -5,7 +5,7 @@ import MobileHeader from './MobileHeader';
 import SosHero from './SosHero';
 import ActionCards from './ActionCards';
 import BottomNav from './BottomNav';
-import { Truck, Radio, ChevronRight, MessageSquare, Star } from 'lucide-react';
+import { Truck, Radio, ChevronRight, MessageSquare, Star, ShieldAlert, Loader2 } from 'lucide-react';
 
 import ModalActivarQr from './ModalActivarQr';
 import ModalReportar from './ModalReportar';
@@ -17,7 +17,7 @@ import MobileLiveMap from './MobileLiveMap';
 
 export default function MobileApp({ showSimulatorBar = false }) {
   const { sku: routeSku } = useParams();
-  const { activeSku, setActiveSku, qrList, currentQr: contextQr, emergencies } = useApp();
+  const { activeSku, setActiveSku, qrList, currentQr: contextQr, emergencies, verifyQrBySku } = useApp();
 
   // Estados de modales
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
@@ -30,16 +30,45 @@ export default function MobileApp({ showSimulatorBar = false }) {
   const [isAfiliacionModalOpen, setIsAfiliacionModalOpen] = useState(false);
 
   // SKU prioritario: Si viene por URL /v/:sku o del contexto
-  const effectiveSku = (routeSku || activeSku || 'EV8842VE').replace(/[#-]/g, '').toUpperCase();
-  const matchedQr = qrList.find(q => q.sku.toUpperCase() === effectiveSku);
-  const currentQr = matchedQr || (contextQr?.sku?.toUpperCase() === effectiveSku ? contextQr : {
-    sku: effectiveSku,
-    status: 'inactive',
-    holder: null,
-    scansCount: 0
-  });
+  const effectiveSku = (routeSku || activeSku || '').replace(/[#-]/g, '').toUpperCase();
+  const matchedQr = effectiveSku ? qrList.find(q => q.sku.toUpperCase() === effectiveSku) : null;
 
-  const isQrActive = currentQr?.status === 'active';
+  const [verifiedRecord, setVerifiedRecord] = useState(null);
+  const [qrVerificationStatus, setQrVerificationStatus] = useState(matchedQr ? 'valid' : 'checking');
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!effectiveSku) {
+      setQrVerificationStatus('invalid');
+      setVerifiedRecord(null);
+      return;
+    }
+    if (matchedQr) {
+      setVerifiedRecord(matchedQr);
+      setQrVerificationStatus('valid');
+      return;
+    }
+
+    setQrVerificationStatus('checking');
+    verifyQrBySku(effectiveSku).then(found => {
+      if (cancelled) return;
+      if (found) {
+        setVerifiedRecord(found);
+        setQrVerificationStatus('valid');
+      } else {
+        setVerifiedRecord(null);
+        setQrVerificationStatus('invalid');
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveSku, matchedQr, verifyQrBySku]);
+
+  const currentQr = matchedQr || verifiedRecord || (contextQr?.sku?.toUpperCase() === effectiveSku ? contextQr : null);
+  const isQrValid = qrVerificationStatus === 'valid' && Boolean(currentQr);
+  const isQrActive = isQrValid && currentQr?.status === 'active';
   const cleanSku = effectiveSku;
 
   // Detectar incidente activo en curso para este sticker
@@ -92,6 +121,7 @@ export default function MobileApp({ showSimulatorBar = false }) {
 
       {/* Header Institucional Fijo Superior */}
       <MobileHeader onOpenReportModal={() => {
+        if (!isQrValid) return;
         if (!isQrActive) {
           setIsQrModalOpen(true);
         } else {
@@ -103,8 +133,40 @@ export default function MobileApp({ showSimulatorBar = false }) {
       <main className="flex-1 flex flex-col relative w-full pt-16 pb-36">
         <div className="flex flex-col w-full px-4 space-y-4 max-w-md mx-auto relative">
           
-          {/* ESTADO 1: STICKER NUEVO / SIN VINCULAR */}
-          {!isQrActive ? (
+          {/* ESTADO 0: VERIFICANDO AUTENTICIDAD DEL CÓDIGO QR */}
+          {qrVerificationStatus === 'checking' ? (
+            <div className="flex flex-col items-center justify-center text-center mt-16 py-10 px-6 bg-white rounded-3xl border border-slate-200 shadow-xs">
+              <Loader2 className="w-10 h-10 text-blue-600 animate-spin mb-3" />
+              <h2 className="text-slate-900 font-bold text-base">Verificando Sticker Oficial...</h2>
+              <p className="text-slate-500 text-xs mt-1">
+                Validando código <span className="font-mono font-bold text-slate-700">{cleanSku || '—'}</span> en la base de datos de Escudo Vial.
+              </p>
+            </div>
+          ) : !isQrValid ? (
+            /* ESTADO BLOQUEADO: CÓDIGO QR NO REGISTRADO / INVENTADO */
+            <div className="flex flex-col items-center text-center mt-8 p-6 bg-white rounded-3xl border border-rose-200 shadow-sm animate-in fade-in zoom-in-95 duration-200">
+              <div className="w-20 h-20 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-200 mb-4">
+                <ShieldAlert className="w-10 h-10" />
+              </div>
+
+              <span className="bg-rose-100 text-rose-800 text-[10px] font-extrabold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
+                ACCESO DENEGADO
+              </span>
+
+              <h2 className="text-slate-900 font-extrabold text-xl tracking-tight">
+                Código QR No Válido
+              </h2>
+
+              <p className="text-slate-600 text-xs leading-relaxed mt-2 max-w-xs">
+                El código <span className="font-mono font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded">{cleanSku || 'INGRESADO'}</span> no ha sido emitido ni registrado oficialmente desde el Panel de Control de Escudo Vial.
+              </p>
+
+              <div className="w-full mt-5 bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-left text-[11px] text-slate-600 space-y-1">
+                <p className="font-bold text-slate-800">🔒 Seguridad Blindada:</p>
+                <p>Solo los stickers oficiales generados por el administrador pueden vincularse o activar alertas de emergencia S.O.S.</p>
+              </div>
+            </div>
+          ) : !isQrActive ? (
             <div className="flex flex-col items-center text-center mt-3 animate-in fade-in zoom-in-95 duration-200">
               {/* Ícono de Escaneo / Activación */}
               <div className="relative flex items-center justify-center w-24 h-24 my-3">
@@ -317,12 +379,14 @@ export default function MobileApp({ showSimulatorBar = false }) {
         />
       )}
 
-      {/* Modales Interactivos */}
-      <ModalActivarQr 
-        isOpen={isQrModalOpen} 
-        onClose={() => setIsQrModalOpen(false)} 
-        targetSku={cleanSku}
-      />
+      {/* Modales Interactivos (Solo si el QR es válido y oficial) */}
+      {isQrValid && (
+        <ModalActivarQr 
+          isOpen={isQrModalOpen} 
+          onClose={() => setIsQrModalOpen(false)} 
+          targetSku={cleanSku}
+        />
+      )}
 
       <ModalReportar 
         isOpen={isReportModalOpen} 

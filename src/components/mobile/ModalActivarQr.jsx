@@ -156,42 +156,47 @@ export default function ModalActivarQr({ isOpen, onClose, targetSku: propSku }) 
       });
     }
 
-    setTimeout(() => {
-      activateQr({
-        sku: effectiveSku,
-        photoUrl,
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        name: fullName,
-        cedula: cedula.trim(),
-        birthDate,
-        gender,
-        languages: languages.trim(),
-        bloodType,
-        organDonor,
-        dnr,
-        transfusionRestriction,
-        allergies: allergies.trim(),
-        implants: implants.trim(),
-        communicationNeeds: communicationNeeds.trim(),
-        chronicConditions: chronicConditions.trim(),
-        medications: medications.trim(),
-        insuranceCompany: insuranceCompany.trim(),
-        insurancePolicyNumber: insurancePolicyNumber.trim(),
-        phone: contact1Phone.trim(),
-        emergencyContacts,
-        documents
-      });
-
-      setLoading(false);
-      setView('success');
-
+    setTimeout(async () => {
       try {
-        confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
-      } catch {
-        // Ignorar
+        await activateQr({
+          sku: effectiveSku,
+          photoUrl,
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          name: fullName,
+          cedula: cedula.trim(),
+          birthDate,
+          gender,
+          languages: languages.trim(),
+          bloodType,
+          organDonor,
+          dnr,
+          transfusionRestriction,
+          allergies: allergies.trim(),
+          implants: implants.trim(),
+          communicationNeeds: communicationNeeds.trim(),
+          chronicConditions: chronicConditions.trim(),
+          medications: medications.trim(),
+          insuranceCompany: insuranceCompany.trim(),
+          insurancePolicyNumber: insurancePolicyNumber.trim(),
+          phone: contact1Phone.trim(),
+          emergencyContacts,
+          documents
+        });
+
+        setLoading(false);
+        setView('success');
+
+        try {
+          confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
+        } catch {
+          // Ignorar
+        }
+      } catch (err) {
+        setLoading(false);
+        setFormError(err?.message || 'Este código QR no está registrado en el sistema.');
       }
-    }, 800);
+    }, 600);
   };
 
   return (
