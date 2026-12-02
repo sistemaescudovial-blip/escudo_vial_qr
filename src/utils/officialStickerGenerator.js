@@ -28,8 +28,10 @@ function generateQrPath(modules, targetX, targetY, targetSize) {
 export const DEFAULT_PRINT_CONFIG = {
   cutExternal: true,     // Trazo fucsia perimetral exterior
   cutInternal: true,     // Trazos fucsia interiores (stickers)
-  showBatchCode: true,   // Texto vertical de lote (L1C0)
-  batchCodeText: 'L1C',  // Texto personalizado del lote
+  showBatchCode: true,   // Texto vertical de lote izquierdo (L1C0)
+  batchCodeText: 'L1C',  // Texto personalizado del lote izquierdo
+  showRightBatchCode: false, // Texto vertical lateral derecho centrado
+  rightBatchCodeText: '',    // Texto personalizado lateral derecho
   includeQr: true,       // Incluir los códigos QR y sus SKUs alfanuméricos
   templateVariant: '2-stickers', // '2-stickers' (1 peq + 1 gde) | '3-stickers' (1 peq + 2 gdes)
   templateWidthMm: 45,   // Ancho físico oficial (mm)
@@ -203,6 +205,16 @@ export function generateOfficialStickerSvg(sku, targetUrl, printConfig = {}) {
       /<text transform="matrix\(0 -1\.0007 1 0 11\.8584 169\.7095\)"[^>]*>L1C0<\/text>/,
       ''
     );
+  }
+
+  // 3B. Texto lateral derecho alineado al centro dentro del vector de corte externo
+  if (config.showRightBatchCode) {
+    const rawRight = config.rightBatchCodeText !== undefined ? String(config.rightBatchCodeText) : '';
+    const rightText = escapeXml(rawRight.trim());
+    if (rightText) {
+      const rightTag = `<text transform="matrix(0 -1.0007 1 0 118.5 184.373)" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="5.9887" fill="#000000">${rightText}</text>`;
+      svg = svg.replace('</svg>', `${rightTag}\n</svg>`);
+    }
   }
 
   return svg;

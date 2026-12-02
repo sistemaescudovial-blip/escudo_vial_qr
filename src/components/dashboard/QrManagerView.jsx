@@ -99,8 +99,10 @@ export default function QrManagerView({ searchQuery = '' }) {
   const [printConfig, setPrintConfig] = useState({
     cutExternal: true,     // Trazo fucsia perimetral exterior (#F0047F)
     cutInternal: true,     // Trazos fucsia interiores de troquel (#F0047F)
-    showBatchCode: true,   // Mostrar número de lote en lateral
-    batchCodeText: 'L1C',  // Texto personalizado del lote
+    showBatchCode: true,   // Mostrar número de lote en lateral izquierdo
+    batchCodeText: 'L1C',  // Texto personalizado del lote izquierdo
+    showRightBatchCode: false, // Mostrar texto lateral derecho centrado
+    rightBatchCodeText: '',    // Texto personalizado lateral derecho
     includeQr: true,       // Mostrar los 2 QR y su SKU alfanumérico
     templateWidthMm: 45,   // Ancho de plantilla en mm
     templateHeightMm: 130  // Alto de plantilla en mm
@@ -1717,6 +1719,44 @@ export default function QrManagerView({ searchQuery = '' }) {
                         value={printConfig.batchCodeText}
                         onChange={(e) => setPrintConfig(prev => ({ ...prev, batchCodeText: e.target.value.toUpperCase() }))}
                         placeholder="Ej. L1C"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 uppercase font-bold text-slate-900 text-xs focus:outline-none focus:border-blue-600 disabled:cursor-not-allowed"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Texto Lateral Derecho (Centrado dentro del corte externo) */}
+                  <div className="bg-white p-3 rounded-xl border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center justify-between gap-3 shrink-0">
+                      <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                        <Tag className="w-3.5 h-3.5 text-teal-600" />
+                        Texto Lateral Derecho (Centrado)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPrintConfig(prev => ({ ...prev, showRightBatchCode: !prev.showRightBatchCode }))}
+                        className={`w-11 h-6 flex items-center rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
+                          printConfig.showRightBatchCode ? 'bg-blue-600' : 'bg-slate-300'
+                        }`}
+                      >
+                        <div className={`bg-white w-5 h-5 rounded-full shadow-md transform transition-transform ${
+                          printConfig.showRightBatchCode ? 'translate-x-5' : 'translate-x-0'
+                        }`} />
+                      </button>
+                    </div>
+
+                    <div className={`flex items-center gap-2 flex-1 min-w-[160px] transition-opacity ${
+                      printConfig.showRightBatchCode ? 'opacity-100' : 'opacity-45'
+                    }`}>
+                      <label className="font-bold text-slate-600 uppercase tracking-wider text-[10.5px] shrink-0">
+                        Texto:
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={25}
+                        disabled={!printConfig.showRightBatchCode}
+                        value={printConfig.rightBatchCodeText}
+                        onChange={(e) => setPrintConfig(prev => ({ ...prev, rightBatchCodeText: e.target.value.toUpperCase() }))}
+                        placeholder="Ej. LOTE-2026"
                         className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 uppercase font-bold text-slate-900 text-xs focus:outline-none focus:border-blue-600 disabled:cursor-not-allowed"
                       />
                     </div>
