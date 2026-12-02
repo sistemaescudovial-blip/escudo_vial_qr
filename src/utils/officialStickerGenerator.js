@@ -400,40 +400,120 @@ const CUT_CONTOURS_NORMALIZED_2_LARGE = {
  * Registra una tinta directa (Spot Color / Volltonfarbe) llamada exactamente
  * /CutContour en modo CMYK (C:0, M:100, Y:0, K:0) dentro del catálogo /Resources del PDF.
  */
-function registerCutContourSpotColor(doc) {
-  let csObjId = null;
-  let colorSpaceInjected = false;
+function registerCutContourSpotColor() {
+  // La inyección segura de /CS_CutContour en /Resources se realiza al generar el Blob final en buildPdfWithCutContourBlob
+}
 
-  doc.internal.events.subscribe('putResources', () => {
-    const fnObjId = doc.internal.newObject();
-    doc.internal.write('<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 1 0 0] /N 1 >>');
-    doc.internal.write('endobj');
-    csObjId = doc.internal.newObject();
-    doc.internal.write(`[/Separation /CutContour /DeviceCMYK ${fnObjId} 0 R]`);
-    doc.internal.write('endobj');
+/**
+ * Inyecta de forma 100% compatible con Adobe Acrobat e Illustrator el espacio de color
+ * Spot Separation (/CutContour CMYK 0,100,0,0) en /Resources y reconstruye la tabla xref.
+ */
+function buildPdfWithCutContourBlob(doc) {
+  const buf = doc.output('arraybuffer');
+  const bytes = new Uint8Array(buf);
+  let raw = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    raw += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+
+  // Si ya contiene la definición /Separation /CutContour, devolver directamente
+  if (raw.includes('/Separation /CutContour')) {
+    return new Blob([bytes], { type: 'application/pdf' });
+  }
+
+  let xrefPos = raw.lastIndexOf('\nxref\r\n');
+  if (xrefPos === -1) xrefPos = raw.lastIndexOf('\nxref\n');
+  if (xrefPos === -1) {
+    return new Blob([bytes], { type: 'application/pdf' });
+  }
+
+  const body = raw.slice(0, xrefPos + 1);
+  const trailerPart = raw.slice(xrefPos + 1);
+  const headerEnd = body.indexOf('\n') + 1;
+  const header = body.slice(0, headerEnd);
+
+  // Encontrar todos los objetos "<id> 0 obj ... endobj" respetando streams binarios
+  const objRegex = /(\d+) 0 obj\r?\n([\s\S]*?)\r?\nendobj/g;
+  const objects = [];
+  let match;
+  let maxId = 0;
+  while ((match = objRegex.exec(body)) !== null) {
+    const oid = parseInt(match[1], 10);
+    if (oid > maxId) maxId = oid;
+    objects.push({ oid, obody: match[2] });
+  }
+
+  if (objects.length === 0) {
+    return new Blob([bytes], { type: 'application/pdf' });
+  }
+
+  const fnId = maxId + 1;
+  const csId = maxId + 2;
+
+  const updatedObjects = objects.map(({ oid, obody }) => {
+    if (obody.includes('/ProcSet') && !obody.includes('/CS_CutContour')) {
+      const idx = obody.lastIndexOf('>>');
+      if (idx !== -1) {
+        const csEntry = `/ColorSpace<</CS_CutContour ${csId} 0 R>>`;
+        return { oid, obody: obody.slice(0, idx) + csEntry + obody.slice(idx) };
+      }
+    }
+    return { oid, obody };
   });
 
-  doc.internal.events.subscribe('putResourceDictionary', () => {
-    if (csObjId && !colorSpaceInjected) {
-      colorSpaceInjected = true;
-      doc.internal.write(`/ColorSpace << /CS_CutContour ${csObjId} 0 R >>`);
-    }
+  updatedObjects.push({
+    oid: fnId,
+    obody: '<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 1 0 0] /N 1 >>'
+  });
+  updatedObjects.push({
+    oid: csId,
+    obody: `[/Separation /CutContour /DeviceCMYK ${fnId} 0 R]`
   });
 
-  const originalWrite = doc.internal.write;
-  doc.internal.write = function (...args) {
-    const str = args.length === 1 ? String(args[0]) : args.map(String).join(' ');
-    originalWrite.apply(this, args);
+  const parts = [header];
+  let cursor = header.length;
+  const offsets = {};
+  for (const { oid, obody } of updatedObjects) {
+    offsets[oid] = cursor;
+    const block = `${oid} 0 obj\r\n${obody}\r\nendobj\r\n`;
+    parts.push(block);
+    cursor += block.length;
+  }
 
-    if (csObjId && !colorSpaceInjected && (
-      str.includes('/ProcSet') ||
-      str.includes('/Resources <<') ||
-      str.includes('/Resources\n<<')
-    )) {
-      colorSpaceInjected = true;
-      originalWrite.call(this, `/ColorSpace << /CS_CutContour ${csObjId} 0 R >>`);
-    }
-  };
+  const xrefOffset = cursor;
+  const totalSize = csId + 1;
+  let xrefStr = `xref\r\n0 ${totalSize}\r\n0000000000 65535 f\r\n`;
+  for (let oid = 1; oid < totalSize; oid++) {
+    const off = offsets[oid] || 0;
+    xrefStr += `${String(off).padStart(10, '0')} 00000 n\r\n`;
+  }
+
+  const trMatch = trailerPart.match(/trailer\s*<<([\s\S]*?)>>\s*startxref/);
+  let trInner = trMatch ? trMatch[1] : '\r\n/Root 1 0 R\r\n/Info 3 0 R\r\n/Size 1';
+  trInner = trInner.replace(/\/Size\s+\d+/, `/Size ${totalSize}`);
+
+  const footer = `${xrefStr}trailer\r\n<<${trInner}>>\r\nstartxref\r\n${xrefOffset}\r\n%%EOF\r\n`;
+  parts.push(footer);
+
+  const finalStr = parts.join('');
+  const outBytes = new Uint8Array(finalStr.length);
+  for (let i = 0; i < finalStr.length; i++) {
+    outBytes[i] = finalStr.charCodeAt(i) & 0xff;
+  }
+  return new Blob([outBytes], { type: 'application/pdf' });
+}
+
+function savePdfWithCutContour(doc, filename) {
+  const blob = buildPdfWithCutContourBlob(doc);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
 
 /**
@@ -518,7 +598,7 @@ export async function exportOfficialStickerPdf(sku, targetUrl, printConfig = {})
 
   // Trazos vectoriales de corte con tinta directa CutContour (solo si están activos)
   drawCutContoursToPdf(doc, 0, 0, widthMm, heightMm, printConfig);
-  doc.save(`${fileLabel}.pdf`);
+  savePdfWithCutContour(doc, `${fileLabel}.pdf`);
 }
 
 /**
@@ -563,7 +643,7 @@ async function buildOfficialStickerAsset(qr, index, getBaseUrl, printConfig = {}
     drawCutContoursToPdf(doc, 0, 0, widthMm, heightMm, printConfig);
     return {
       filename: `${baseName}.pdf`,
-      blob: doc.output('blob')
+      blob: buildPdfWithCutContourBlob(doc)
     };
   }
 
@@ -755,17 +835,7 @@ export async function exportCanvasRollPdf(qrs, getBaseUrl, canvasConfig = {}, pr
     drawCutContoursToPdf(doc, xMm, yMm, stickerWidth, stickerHeight, printConfig);
   }
 
-  // Título y datos técnicos de prepress en DeviceCMYK / Grayscale
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8);
-  doc.setTextColor(100, 100, 100);
-  doc.text(
-    `ESCUDO VIAL 24/7 - LIENZO BOBINA PREPRESS - ${totalStickers} UNIDADES (${cols} cols x ${rows} filas) - ${canvasWidthMm}x${Math.round(canvasHeightMm)}mm - CutContour Spot CMYK (0,100,0,0)`,
-    offsetX,
-    marginMm - 4 > 5 ? marginMm - 4 : 5
-  );
-
-  doc.save(`Lienzo_Bobina_CutContour_${isNoQr ? 'SinQR_' : ''}${totalStickers}_Stickers_${canvasWidthMm}x${Math.round(canvasHeightMm)}mm.pdf`);
+  savePdfWithCutContour(doc, `Lienzo_Bobina_CutContour_${isNoQr ? 'SinQR_' : ''}${totalStickers}_Stickers_${canvasWidthMm}x${Math.round(canvasHeightMm)}mm.pdf`);
 
   return { totalExported: totalStickers, layout };
 }
