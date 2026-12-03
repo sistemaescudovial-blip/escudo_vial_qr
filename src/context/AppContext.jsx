@@ -883,6 +883,9 @@ export function AppProvider({ children }) {
     if (!verifiedQr) {
       throw new Error('Código QR no válido o no registrado en el sistema.');
     }
+    if (verifiedQr.status === 'anulado') {
+      throw new Error('Este sticker ha sido anulado. Comuníquese con Escudo Vial.');
+    }
 
     let updatedObj = {
       ...verifiedQr,

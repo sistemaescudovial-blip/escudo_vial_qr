@@ -68,7 +68,8 @@ export default function MobileApp({ showSimulatorBar = false }) {
 
   const currentQr = matchedQr || verifiedRecord || (contextQr?.sku?.toUpperCase() === effectiveSku ? contextQr : null);
   const isQrValid = qrVerificationStatus === 'valid' && Boolean(currentQr);
-  const isQrActive = isQrValid && currentQr?.status === 'active';
+  const isQrAnnulled = isQrValid && currentQr?.status === 'anulado';
+  const isQrActive = isQrValid && !isQrAnnulled && currentQr?.status === 'active';
   const cleanSku = effectiveSku;
 
   // Detectar incidente activo en curso para este sticker
@@ -121,7 +122,7 @@ export default function MobileApp({ showSimulatorBar = false }) {
 
       {/* Header Institucional Fijo Superior */}
       <MobileHeader onOpenReportModal={() => {
-        if (!isQrValid) return;
+        if (!isQrValid || isQrAnnulled) return;
         if (!isQrActive) {
           setIsQrModalOpen(true);
         } else {
@@ -165,6 +166,25 @@ export default function MobileApp({ showSimulatorBar = false }) {
                 <p className="font-bold text-slate-800">🔒 Seguridad Blindada:</p>
                 <p>Solo los stickers oficiales generados por el administrador pueden vincularse o activar alertas de emergencia S.O.S.</p>
               </div>
+            </div>
+          ) : isQrAnnulled ? (
+            /* ESTADO ANULADO: STICKER INHABILITADO */
+            <div className="flex flex-col items-center text-center mt-8 p-6 bg-white rounded-3xl border border-amber-200 shadow-sm animate-in fade-in zoom-in-95 duration-200">
+              <div className="w-20 h-20 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200 mb-4">
+                <ShieldAlert className="w-10 h-10" />
+              </div>
+
+              <span className="bg-amber-100 text-amber-800 text-[10px] font-extrabold px-3 py-1 rounded-full uppercase tracking-wider mb-2">
+                STICKER ANULADO
+              </span>
+
+              <h2 className="text-slate-900 font-extrabold text-xl tracking-tight">
+                Comuníquese con Escudo Vial
+              </h2>
+
+              <p className="text-slate-600 text-xs leading-relaxed mt-2 max-w-xs">
+                El código <span className="font-mono font-bold text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded">{cleanSku}</span> se encuentra anulado y no puede ser vinculado ni utilizado. Por favor, comuníquese con Escudo Vial.
+              </p>
             </div>
           ) : !isQrActive ? (
             <div className="flex flex-col items-center text-center mt-3 animate-in fade-in zoom-in-95 duration-200">
@@ -380,7 +400,7 @@ export default function MobileApp({ showSimulatorBar = false }) {
       )}
 
       {/* Modales Interactivos (Solo si el QR es válido y oficial) */}
-      {isQrValid && (
+      {isQrValid && !isQrAnnulled && (
         <ModalActivarQr 
           isOpen={isQrModalOpen} 
           onClose={() => setIsQrModalOpen(false)} 

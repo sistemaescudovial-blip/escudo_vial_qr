@@ -44,7 +44,8 @@ import {
   Scissors,
   X,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  AlertTriangle
 } from 'lucide-react';
 
 export default function QrManagerView({ searchQuery = '' }) {
@@ -839,6 +840,7 @@ export default function QrManagerView({ searchQuery = '' }) {
                   {filteredQrs.map((qr) => {
                     const isSelected = selectedSku.toUpperCase() === qr.sku.toUpperCase();
                     const isActive = qr.status === 'active';
+                  const isAnnulled = qr.status === 'anulado';
                     const linkUrl = `${getBaseUrl()}/v/${qr.sku}`;
 
                     return (
@@ -1017,6 +1019,11 @@ export default function QrManagerView({ searchQuery = '' }) {
                                     {qr.holder.name} • {qr.holder.phone}
                                   </span>
                                 </div>
+                              ) : isAnnulled ? (
+                                <span className="text-rose-600 font-bold flex items-center gap-1">
+                                  <AlertTriangle className="w-3.5 h-3.5 text-rose-500" />
+                                  Anulado (Inhabilitado)
+                                </span>
                               ) : (
                                 <span className="text-slate-400 italic flex items-center gap-1">
                                   <Tag className="w-3 h-3 text-amber-500" />
@@ -1035,11 +1042,13 @@ export default function QrManagerView({ searchQuery = '' }) {
                             {/* Estado */}
                             <td className="py-3.5 px-4">
                               <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
-                                isActive 
-                                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' 
-                                  : 'bg-amber-100 text-amber-800 border border-amber-200'
+                                isActive
+                                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                  : isAnnulled
+                                    ? 'bg-rose-100 text-rose-800 border border-rose-200'
+                                    : 'bg-amber-100 text-amber-800 border border-amber-200'
                               }`}>
-                                {isActive ? 'Lleno 24/7' : 'En Stock'}
+                                {isActive ? 'Lleno 24/7' : isAnnulled ? 'Anulado' : 'En Stock'}
                               </span>
                             </td>
                           </>
