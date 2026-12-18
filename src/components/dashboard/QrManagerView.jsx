@@ -9,6 +9,7 @@ import {
   OFFICIAL_TEMPLATE_ASPECT,
   OFFICIAL_TEMPLATE_ASPECT_3,
   OFFICIAL_TEMPLATE_ASPECT_2_LARGE,
+  OFFICIAL_TEMPLATE_ASPECT_MOTO,
   calculateCanvasRollLayout,
   exportCanvasRollPdf,
   exportCanvasRollSvg
@@ -128,6 +129,7 @@ export default function QrManagerView({ searchQuery = '' }) {
   const getActiveAspect = (variant = printConfig.templateVariant) => {
     if (variant === '3-stickers') return OFFICIAL_TEMPLATE_ASPECT_3;
     if (variant === '2-large') return OFFICIAL_TEMPLATE_ASPECT_2_LARGE;
+    if (variant === '2-moto') return OFFICIAL_TEMPLATE_ASPECT_MOTO;
     return OFFICIAL_TEMPLATE_ASPECT;
   };
 
@@ -172,7 +174,7 @@ export default function QrManagerView({ searchQuery = '' }) {
     const defaultH =
       printConfig.templateVariant === '3-stickers'
         ? 187.2
-        : printConfig.templateVariant === '2-large'
+        : printConfig.templateVariant === '2-large' || printConfig.templateVariant === '2-moto'
           ? 147.3
           : 130;
     setPrintConfig(prev => ({ ...prev, templateWidthMm: 45, templateHeightMm: defaultH }));
@@ -1521,9 +1523,9 @@ export default function QrManagerView({ searchQuery = '' }) {
                     </span>
                   </div>
 
-                  {/* Selector de Formato de Plantilla: 2 Stickers, 2 Grandes, o 3 Stickers */}
+                  {/* Selector de Formato de Plantilla: 2 Stickers, 2 Grandes, 3 Stickers o Escudo (2 Grandes) */}
                   <div className="bg-white p-1.5 rounded-xl border border-slate-200/80">
-                    <div className="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-slate-100 p-1 rounded-xl">
                       <button
                         type="button"
                         onClick={() => handleTemplateVariantChange('2-stickers')}
@@ -1556,6 +1558,17 @@ export default function QrManagerView({ searchQuery = '' }) {
                         }`}
                       >
                         1 Peq + 2 Gdes
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTemplateVariantChange('2-moto')}
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          printConfig.templateVariant === '2-moto'
+                            ? 'bg-[#4B2C84] text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Escudo
                       </button>
                     </div>
                   </div>
@@ -1599,7 +1612,7 @@ export default function QrManagerView({ searchQuery = '' }) {
                         onClick={handleResetTemplateSize}
                         className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
                       >
-                        Restablecer (45 × {printConfig.templateVariant === '3-stickers' ? '187.2' : printConfig.templateVariant === '2-large' ? '147.3' : '130'} mm)
+                        Restablecer (45 × {printConfig.templateVariant === '3-stickers' ? '187.2' : (printConfig.templateVariant === '2-large' || printConfig.templateVariant === '2-moto') ? '147.3' : '130'} mm)
                       </button>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">

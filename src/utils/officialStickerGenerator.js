@@ -4,6 +4,19 @@ import { jsPDF } from 'jspdf';
 import rawTemplateSvg from '../assets/sticker_template.svg?raw';
 import rawTemplateSvg3 from '../assets/sticker_template_3.svg?raw';
 import rawTemplateSvg2Large from '../assets/sticker_template_2_large.svg?raw';
+import rawTemplateSvgMoto from '../assets/sticker_template_moto.svg?raw';
+import { textToOutlinedSvgPaths } from './arialBoldOutlines';
+import {
+  MOTO_TEMPLATE_VIEWBOX,
+  MOTO_SHIELD_CUT_PATH_D,
+  MOTO_TOP_TRANSFORM,
+  MOTO_BOTTOM_TRANSFORM,
+  MOTO_QR_BOX,
+  MOTO_SKU_TEXT,
+  MOTO_EXTERNAL_CUT,
+  MOTO_BATCH_TEXT
+} from './motoTemplateGeometry';
+import { renderVectorSvgToPdf, writeSvgPathToPdf } from './vectorSvgToPdf';
 
 /**
  * Genera el string de comandos SVG (d="") para un código QR
@@ -33,7 +46,7 @@ export const DEFAULT_PRINT_CONFIG = {
   showRightBatchCode: false, // Texto vertical lateral derecho centrado
   rightBatchCodeText: '',    // Texto personalizado lateral derecho
   includeQr: true,       // Incluir los códigos QR y sus SKUs alfanuméricos
-  templateVariant: '2-stickers', // '2-stickers' (1 peq + 1 gde) | '3-stickers' (1 peq + 2 gdes)
+  templateVariant: '2-stickers', // '2-stickers' (1 peq + 1 gde) | '2-large' (2 gdes) | '3-stickers' (1 peq + 2 gdes) | '2-moto' (Escudo 2 gdes)
   templateWidthMm: 45,   // Ancho físico oficial (mm)
   templateHeightMm: 130, // Alto físico oficial (mm)
 };
@@ -41,13 +54,14 @@ export const DEFAULT_PRINT_CONFIG = {
 export const OFFICIAL_TEMPLATE_ASPECT = 45 / 130;
 export const OFFICIAL_TEMPLATE_ASPECT_3 = 45 / 187.2;
 export const OFFICIAL_TEMPLATE_ASPECT_2_LARGE = 45 / 147.3;
+export const OFFICIAL_TEMPLATE_ASPECT_MOTO = 45 / 147.3;
 
 /**
  * Resuelve medidas exactas de la plantilla oficial manteniendo la proporción según la variante
  */
 export function resolveTemplateDimensionsMm(printConfig = {}) {
   const isThree = printConfig.templateVariant === '3-stickers';
-  const isTwoLarge = printConfig.templateVariant === '2-large';
+  const isTwoLarge = printConfig.templateVariant === '2-large' || printConfig.templateVariant === '2-moto';
   const rawW = Number(printConfig.templateWidthMm);
   const rawH = Number(printConfig.templateHeightMm);
 
@@ -77,9 +91,119 @@ export function generateOfficialStickerSvg(sku, targetUrl, printConfig = {}) {
   const config = { ...DEFAULT_PRINT_CONFIG, ...printConfig };
   const isThree = config.templateVariant === '3-stickers';
   const isTwoLarge = config.templateVariant === '2-large';
+  const isMoto = config.templateVariant === '2-moto';
   const cleanSku = (sku || 'EV3362VE').replace(/[#-]/g, '').toUpperCase();
   const url = targetUrl || `https://escudo-vial-qr.vercel.app/v/${cleanSku}`;
   const { widthMm, heightMm } = resolveTemplateDimensionsMm(config);
+
+  if (isMoto) {
+    let svg = rawTemplateSvgMoto;
+    svg = svg.replace(
+      /width="127\.559px"\s+height="417\.654px"\s+viewBox="0 0 127\.559 417\.654"/,
+      `width="${widthMm}mm" height="${heightMm}mm" viewBox="0 0 127.559 417.654"`
+    );
+
+    if (config.includeQr !== false) {
+      const qr = QRCode.create(url, { errorCorrectionLevel: 'H' });
+      const qrSize = MOTO_QR_BOX.size;
+      const qrX = MOTO_QR_BOX.cx - qrSize / 2;
+      const qrY = MOTO_QR_BOX.cy - qrSize / 2;
+      const qrPath = generateQrPath(qr.modules, qrX, qrY, qrSize);
+      const qrElement = `<path fill="#000000" d="${qrPath}"/>`;
+
+      // SKU en Arial Bold expandido a curvas vectoriales puras (<path>), centrado bajo el QR
+      const skuOutlined = textToOutlinedSvgPaths(cleanSku, {
+        x: MOTO_SKU_TEXT.cx,
+        y: MOTO_SKU_TEXT.baselineY,
+        fontSize: MOTO_SKU_TEXT.fontSize,
+        fill: '#000000',
+        anchor: 'middle',
+        precision: 3
+      });
+
+      svg = svg.replace('<!--QR_TOP_PLACEHOLDER-->', qrElement);
+      svg = svg.replace('<!--QR_BOTTOM_PLACEHOLDER-->', qrElement);
+      svg = svg.replace('<!--SKU_TOP_PLACEHOLDER-->', skuOutlined);
+      svg = svg.replace('<!--SKU_BOTTOM_PLACEHOLDER-->', skuOutlined);
+    } else {
+      svg = svg.replace('<!--QR_TOP_PLACEHOLDER-->', '');
+      svg = svg.replace('<!--QR_BOTTOM_PLACEHOLDER-->', '');
+      svg = svg.replace('<!--SKU_TOP_PLACEHOLDER-->', '');
+      svg = svg.replace('<!--SKU_BOTTOM_PLACEHOLDER-->', '');
+    }
+
+    // Vectores de corte CutContour (CMYK 0,100,0,0)
+    const cutStrokeWidth = config.previewDpi ? '0.6' : '0.25pt';
+    const topStrokeW = config.previewDpi ? (0.6 / MOTO_TOP_TRANSFORM.scale).toFixed(3) : `${(0.25 / MOTO_TOP_TRANSFORM.scale).toFixed(3)}pt`;
+    const btmStrokeW = config.previewDpi ? (0.6 / MOTO_BOTTOM_TRANSFORM.scale).toFixed(3) : `${(0.25 / MOTO_BOTTOM_TRANSFORM.scale).toFixed(3)}pt`;
+
+    svg = svg.replace(
+      /<svg([^>]*)>/i,
+      `<svg$1>\n<defs><style type="text/css">.CutContour{fill:none;stroke:#FF00FF;}</style><solidColor id="CutContour" solid-color="#EC008C"/></defs>`
+    );
+
+    if (config.cutExternal) {
+      svg = svg.replace(
+        /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" (d="M118\.138,414\.299[\s\S]*?118\.138,414\.299z")\/>/,
+        `<path id="CutContour_Externo" class="CutContour" fill="none" stroke="#FF00FF" stroke-width="${cutStrokeWidth}" stroke-miterlimit="10" $1/>`
+      );
+    } else {
+      svg = svg.replace(
+        /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" d="M118\.138,414\.299[\s\S]*?118\.138,414\.299z"\/>/,
+        ''
+      );
+    }
+
+    if (config.cutInternal) {
+      svg = svg.replace(
+        '<!--CUT_INTERNAL_TOP_PLACEHOLDER-->',
+        `<path id="CutContour_Interno_1" class="CutContour" fill="none" stroke="#FF00FF" stroke-width="${topStrokeW}" stroke-linecap="round" stroke-linejoin="round" d="${MOTO_SHIELD_CUT_PATH_D}"/>`
+      );
+      svg = svg.replace(
+        '<!--CUT_INTERNAL_BOTTOM_PLACEHOLDER-->',
+        `<path id="CutContour_Interno_2" class="CutContour" fill="none" stroke="#FF00FF" stroke-width="${btmStrokeW}" stroke-linecap="round" stroke-linejoin="round" d="${MOTO_SHIELD_CUT_PATH_D}"/>`
+      );
+    } else {
+      svg = svg.replace('<!--CUT_INTERNAL_TOP_PLACEHOLDER-->', '');
+      svg = svg.replace('<!--CUT_INTERNAL_BOTTOM_PLACEHOLDER-->', '');
+    }
+
+    // Número de lote vertical izquierdo en la base, expandido a curvas Arial Bold (cero <text>)
+    if (config.showBatchCode) {
+      const rawBatch = config.batchCodeText !== undefined ? String(config.batchCodeText) : 'L1C';
+      const batchOutlined = textToOutlinedSvgPaths(rawBatch.trim(), {
+        x: 0,
+        y: 0,
+        fontSize: MOTO_BATCH_TEXT.fontSize,
+        fill: '#000000',
+        anchor: 'left',
+        wrapperTransform: MOTO_BATCH_TEXT.matrix,
+        precision: 3
+      });
+      svg = svg.replace('<!--BATCH_PLACEHOLDER-->', batchOutlined);
+    } else {
+      svg = svg.replace('<!--BATCH_PLACEHOLDER-->', '');
+    }
+
+    // Texto lateral derecho centrado dentro del corte externo, expandido a curvas Arial Bold (cero <text>)
+    if (config.showRightBatchCode) {
+      const rawRight = config.rightBatchCodeText !== undefined ? String(config.rightBatchCodeText).trim() : '';
+      if (rawRight) {
+        const rightOutlined = textToOutlinedSvgPaths(rawRight, {
+          x: 0,
+          y: 0,
+          fontSize: MOTO_BATCH_TEXT.fontSize,
+          fill: '#000000',
+          anchor: 'middle',
+          wrapperTransform: 'matrix(0 -1.0007 1 0 118.5 212.0)',
+          precision: 3
+        });
+        svg = svg.replace('</svg>', `${rightOutlined}\n</svg>`);
+      }
+    }
+
+    return svg;
+  }
 
   let svg = isThree ? rawTemplateSvg3 : isTwoLarge ? rawTemplateSvg2Large : rawTemplateSvg;
 
@@ -528,6 +652,50 @@ function drawCutContoursToPdf(doc, originXMm, originYMm, widthMm, heightMm, prin
 
   const isThree = printConfig.templateVariant === '3-stickers';
   const isTwoLarge = printConfig.templateVariant === '2-large';
+  const isMoto = printConfig.templateVariant === '2-moto';
+
+  if (isMoto) {
+    const k = doc.internal.scaleFactor; // pt per mm
+    const pageH = doc.internal.pageSize.getHeight();
+    const sx = widthMm / MOTO_TEMPLATE_VIEWBOX.w;
+    const sy = heightMm / MOTO_TEMPLATE_VIEWBOX.h;
+
+    const toPdfPt = (tr) => (x, y) => {
+      const sheetX = tr.tx + x * tr.scale;
+      const sheetY = tr.ty + y * tr.scale;
+      return [
+        (originXMm + sheetX * sx) * k,
+        (pageH - (originYMm + sheetY * sy)) * k
+      ];
+    };
+
+    doc.saveGraphicsState();
+    doc.setDrawColor(255, 0, 255); // Magenta visible 100% CMYK (#FF00FF)
+    doc.internal.write('/CS_CutContour CS 1 SCN'); // Spot Color Separation para RIP / plotter
+    doc.setLineWidth(0.088); // 0.25 pt hairline estándar para RIP / plotter
+
+    if (drawExt) {
+      const b = MOTO_EXTERNAL_CUT;
+      doc.roundedRect(
+        originXMm + (b.x * widthMm),
+        originYMm + (b.y * heightMm),
+        b.w * widthMm,
+        b.h * heightMm,
+        b.rx * widthMm,
+        b.ry * heightMm,
+        'S'
+      );
+    }
+
+    if (drawInt) {
+      writeSvgPathToPdf(doc, MOTO_SHIELD_CUT_PATH_D, toPdfPt(MOTO_TOP_TRANSFORM), 'S');
+      writeSvgPathToPdf(doc, MOTO_SHIELD_CUT_PATH_D, toPdfPt(MOTO_BOTTOM_TRANSFORM), 'S');
+    }
+
+    doc.restoreGraphicsState();
+    return;
+  }
+
   const boxes = [];
   if (isThree) {
     if (drawExt) boxes.push(CUT_CONTOURS_NORMALIZED_3.external);
@@ -586,15 +754,25 @@ export async function exportOfficialStickerPdf(sku, targetUrl, printConfig = {})
   });
   registerCutContourSpotColor(doc);
 
-  // Renderizado gráfico en alta definición (300 DPI) para imprenta
-  const canvas = document.createElement('canvas');
-  await renderOfficialStickerToCanvas(cleanSku, targetUrl, canvas, {
-    ...printConfig,
-    cutExternal: false,
-    cutInternal: false
-  });
-  const imgData = canvas.toDataURL('image/png');
-  doc.addImage(imgData, 'PNG', 0, 0, widthMm, heightMm, undefined, 'FAST');
+  // Renderizado vectorial puro para Escudo (2 Grandes) (cero pixeles, cero tipografías vivas)
+  if (printConfig.templateVariant === '2-moto') {
+    const vectorSvg = generateOfficialStickerSvg(cleanSku, targetUrl, {
+      ...printConfig,
+      cutExternal: false,
+      cutInternal: false
+    });
+    renderVectorSvgToPdf(doc, vectorSvg, 0, 0, widthMm, heightMm);
+  } else {
+    // Renderizado gráfico en alta definición (300 DPI) para imprenta
+    const canvas = document.createElement('canvas');
+    await renderOfficialStickerToCanvas(cleanSku, targetUrl, canvas, {
+      ...printConfig,
+      cutExternal: false,
+      cutInternal: false
+    });
+    const imgData = canvas.toDataURL('image/png');
+    doc.addImage(imgData, 'PNG', 0, 0, widthMm, heightMm, undefined, 'FAST');
+  }
 
   // Trazos vectoriales de corte con tinta directa CutContour (solo si están activos)
   drawCutContoursToPdf(doc, 0, 0, widthMm, heightMm, printConfig);
@@ -631,14 +809,23 @@ async function buildOfficialStickerAsset(qr, index, getBaseUrl, printConfig = {}
     });
     registerCutContourSpotColor(doc);
 
-    const canvas = document.createElement('canvas');
-    await renderOfficialStickerToCanvas(cleanSku, targetUrl, canvas, {
-      ...printConfig,
-      cutExternal: false,
-      cutInternal: false
-    });
-    const imgData = canvas.toDataURL('image/png');
-    doc.addImage(imgData, 'PNG', 0, 0, widthMm, heightMm, undefined, 'FAST');
+    if (printConfig.templateVariant === '2-moto') {
+      const vectorSvg = generateOfficialStickerSvg(cleanSku, targetUrl, {
+        ...printConfig,
+        cutExternal: false,
+        cutInternal: false
+      });
+      renderVectorSvgToPdf(doc, vectorSvg, 0, 0, widthMm, heightMm);
+    } else {
+      const canvas = document.createElement('canvas');
+      await renderOfficialStickerToCanvas(cleanSku, targetUrl, canvas, {
+        ...printConfig,
+        cutExternal: false,
+        cutInternal: false
+      });
+      const imgData = canvas.toDataURL('image/png');
+      doc.addImage(imgData, 'PNG', 0, 0, widthMm, heightMm, undefined, 'FAST');
+    }
 
     drawCutContoursToPdf(doc, 0, 0, widthMm, heightMm, printConfig);
     return {
@@ -803,12 +990,18 @@ export async function exportCanvasRollPdf(qrs, getBaseUrl, canvasConfig = {}, pr
   doc.rect(0, 0, canvasWidthMm, canvasHeightMm, 'F');
 
   const artworkConfig = { ...printConfig, cutExternal: false, cutInternal: false, cmykMode: true };
-  const canvas = document.createElement('canvas');
+  const isMoto = printConfig.templateVariant === '2-moto';
+  const canvas = isMoto ? null : document.createElement('canvas');
   let cachedImgData = null;
+  let cachedVectorSvg = null;
 
   if (isNoQr) {
-    await renderOfficialStickerToCanvas('BASE', getBaseUrl(), canvas, artworkConfig);
-    cachedImgData = canvas.toDataURL('image/png');
+    if (isMoto) {
+      cachedVectorSvg = generateOfficialStickerSvg('BASE', getBaseUrl(), artworkConfig);
+    } else {
+      await renderOfficialStickerToCanvas('BASE', getBaseUrl(), canvas, artworkConfig);
+      cachedImgData = canvas.toDataURL('image/png');
+    }
   }
 
   for (let i = 0; i < totalStickers; i++) {
@@ -818,17 +1011,28 @@ export async function exportCanvasRollPdf(qrs, getBaseUrl, canvasConfig = {}, pr
     const xMm = offsetX + col * (stickerWidth + gapXMm);
     const yMm = marginMm + row * (stickerHeight + gapYMm);
 
-    let imgData = cachedImgData;
-    if (!isNoQr) {
-      const q = qrs[i] || qrs[i % qrs.length] || { sku: `EV${String(1000 + i).slice(-4)}VE` };
-      const cleanSku = (q.sku || 'EV3362VE').replace(/[#-]/g, '').toUpperCase();
-      const targetUrl = `${getBaseUrl()}/v/${cleanSku}`;
-      await renderOfficialStickerToCanvas(cleanSku, targetUrl, canvas, artworkConfig);
-      imgData = canvas.toDataURL('image/png');
-    }
+    if (isMoto) {
+      let vectorSvg = cachedVectorSvg;
+      if (!isNoQr) {
+        const q = qrs[i] || qrs[i % qrs.length] || { sku: `EV${String(1000 + i).slice(-4)}VE` };
+        const cleanSku = (q.sku || 'EV3362VE').replace(/[#-]/g, '').toUpperCase();
+        const targetUrl = `${getBaseUrl()}/v/${cleanSku}`;
+        vectorSvg = generateOfficialStickerSvg(cleanSku, targetUrl, artworkConfig);
+      }
+      renderVectorSvgToPdf(doc, vectorSvg, xMm, yMm, stickerWidth, stickerHeight);
+    } else {
+      let imgData = cachedImgData;
+      if (!isNoQr) {
+        const q = qrs[i] || qrs[i % qrs.length] || { sku: `EV${String(1000 + i).slice(-4)}VE` };
+        const cleanSku = (q.sku || 'EV3362VE').replace(/[#-]/g, '').toUpperCase();
+        const targetUrl = `${getBaseUrl()}/v/${cleanSku}`;
+        await renderOfficialStickerToCanvas(cleanSku, targetUrl, canvas, artworkConfig);
+        imgData = canvas.toDataURL('image/png');
+      }
 
-    if (imgData) {
-      doc.addImage(imgData, 'PNG', xMm, yMm, stickerWidth, stickerHeight, undefined, 'FAST');
+      if (imgData) {
+        doc.addImage(imgData, 'PNG', xMm, yMm, stickerWidth, stickerHeight, undefined, 'FAST');
+      }
     }
 
     // Trazos vectoriales de corte con tinta directa CutContour (solo si están activos en printConfig)
@@ -849,7 +1053,7 @@ export function generateCanvasRollMasterSvg(qrs, getBaseUrl, canvasConfig = {}, 
   const { canvasWidthMm, canvasHeightMm, cols, rows, totalStickers, gapXMm, gapYMm, marginMm, offsetX, stickerWidth, stickerHeight } = layout;
 
   const isThree = printConfig.templateVariant === '3-stickers';
-  const isTwoLarge = printConfig.templateVariant === '2-large';
+  const isTwoLarge = printConfig.templateVariant === '2-large' || printConfig.templateVariant === '2-moto';
   const widthPt = (canvasWidthMm * 2.834645).toFixed(2);
   const heightPt = (canvasHeightMm * 2.834645).toFixed(2);
   const scaleX = (stickerWidth / 45).toFixed(4);
@@ -888,6 +1092,10 @@ export function generateCanvasRollMasterSvg(qrs, getBaseUrl, canvasConfig = {}, 
     </g>`;
   }
 
+  const cutRule = printConfig.templateVariant === '2-moto'
+    ? '.CutContour, .cmyk-cut-contour { stroke: #FF00FF !important; fill: none !important; }'
+    : '.CutContour, .cmyk-cut-contour { stroke: #FF00FF !important; stroke-width: 0.25pt !important; fill: none !important; }';
+
   const masterSvg = `<?xml version="1.0" encoding="utf-8"?>
 <!-- Generator: Escudo Vial Prepress Engine - CMYK Master Canvas Roll -->
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" 
@@ -896,7 +1104,7 @@ export function generateCanvasRollMasterSvg(qrs, getBaseUrl, canvasConfig = {}, 
      color-interpolation="sRGB">
   <defs>
     <style type="text/css">
-      .CutContour, .cmyk-cut-contour { stroke: #FF00FF !important; stroke-width: 0.25pt !important; fill: none !important; }
+      ${cutRule}
       text { font-family: Arial, Helvetica, sans-serif !important; }
     </style>
     <solidColor id="CutContour" solid-color="#EC008C"/>
