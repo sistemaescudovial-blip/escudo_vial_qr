@@ -54,14 +54,15 @@ export const DEFAULT_PRINT_CONFIG = {
 export const OFFICIAL_TEMPLATE_ASPECT = 45 / 130;
 export const OFFICIAL_TEMPLATE_ASPECT_3 = 45 / 187.2;
 export const OFFICIAL_TEMPLATE_ASPECT_2_LARGE = 45 / 147.3;
-export const OFFICIAL_TEMPLATE_ASPECT_MOTO = 45 / 147.3;
+export const OFFICIAL_TEMPLATE_ASPECT_MOTO = 45 / 135.3;
 
 /**
  * Resuelve medidas exactas de la plantilla oficial manteniendo la proporción según la variante
  */
 export function resolveTemplateDimensionsMm(printConfig = {}) {
   const isThree = printConfig.templateVariant === '3-stickers';
-  const isTwoLarge = printConfig.templateVariant === '2-large' || printConfig.templateVariant === '2-moto';
+  const isTwoLarge = printConfig.templateVariant === '2-large';
+  const isMoto = printConfig.templateVariant === '2-moto';
   const rawW = Number(printConfig.templateWidthMm);
   const rawH = Number(printConfig.templateHeightMm);
 
@@ -73,6 +74,7 @@ export function resolveTemplateDimensionsMm(printConfig = {}) {
   }
   if (isThree) return { widthMm: 45, heightMm: 187.2 };
   if (isTwoLarge) return { widthMm: 45, heightMm: 147.3 };
+  if (isMoto) return { widthMm: 45, heightMm: 135.3 };
   return { widthMm: 45, heightMm: 130 };
 }
 
@@ -99,8 +101,8 @@ export function generateOfficialStickerSvg(sku, targetUrl, printConfig = {}) {
   if (isMoto) {
     let svg = rawTemplateSvgMoto;
     svg = svg.replace(
-      /width="127\.559px"\s+height="417\.654px"\s+viewBox="0 0 127\.559 417\.654"/,
-      `width="${widthMm}mm" height="${heightMm}mm" viewBox="0 0 127.559 417.654"`
+      /width="127\.559px"\s+height="383\.449px"\s+viewBox="0 0 127\.559 383\.449"/,
+      `width="${widthMm}mm" height="${heightMm}mm" viewBox="0 0 127.559 383.449"`
     );
 
     if (config.includeQr !== false) {
@@ -144,12 +146,12 @@ export function generateOfficialStickerSvg(sku, targetUrl, printConfig = {}) {
 
     if (config.cutExternal) {
       svg = svg.replace(
-        /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" (d="M118\.138,414\.299[\s\S]*?118\.138,414\.299z")\/>/,
+        /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" (d="M118\.138,380\.094[\s\S]*?118\.138,380\.094z")\/>/,
         `<path id="CutContour_Externo" class="CutContour" fill="none" stroke="#FF00FF" stroke-width="${cutStrokeWidth}" stroke-miterlimit="10" $1/>`
       );
     } else {
       svg = svg.replace(
-        /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" d="M118\.138,414\.299[\s\S]*?118\.138,414\.299z"\/>/,
+        /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" d="M118\.138,380\.094[\s\S]*?118\.138,380\.094z"\/>/,
         ''
       );
     }
@@ -168,7 +170,7 @@ export function generateOfficialStickerSvg(sku, targetUrl, printConfig = {}) {
       svg = svg.replace('<!--CUT_INTERNAL_BOTTOM_PLACEHOLDER-->', '');
     }
 
-    // Número de lote vertical izquierdo en la base, expandido a curvas Arial Bold (cero <text>)
+    // Número de lote vertical izquierdo en la base, centrado en el espacio de 3 mm entre escudos (cero <text>)
     if (config.showBatchCode) {
       const rawBatch = config.batchCodeText !== undefined ? String(config.batchCodeText) : 'L1C';
       const batchOutlined = textToOutlinedSvgPaths(rawBatch.trim(), {
@@ -176,7 +178,7 @@ export function generateOfficialStickerSvg(sku, targetUrl, printConfig = {}) {
         y: 0,
         fontSize: MOTO_BATCH_TEXT.fontSize,
         fill: '#000000',
-        anchor: 'left',
+        anchor: 'middle',
         wrapperTransform: MOTO_BATCH_TEXT.matrix,
         precision: 3
       });
@@ -195,7 +197,7 @@ export function generateOfficialStickerSvg(sku, targetUrl, printConfig = {}) {
           fontSize: MOTO_BATCH_TEXT.fontSize,
           fill: '#000000',
           anchor: 'middle',
-          wrapperTransform: 'matrix(0 -1.0007 1 0 118.5 212.0)',
+          wrapperTransform: MOTO_BATCH_TEXT.rightMatrix,
           precision: 3
         });
         svg = svg.replace('</svg>', `${rightOutlined}\n</svg>`);
@@ -1053,11 +1055,12 @@ export function generateCanvasRollMasterSvg(qrs, getBaseUrl, canvasConfig = {}, 
   const { canvasWidthMm, canvasHeightMm, cols, rows, totalStickers, gapXMm, gapYMm, marginMm, offsetX, stickerWidth, stickerHeight } = layout;
 
   const isThree = printConfig.templateVariant === '3-stickers';
-  const isTwoLarge = printConfig.templateVariant === '2-large' || printConfig.templateVariant === '2-moto';
+  const isTwoLarge = printConfig.templateVariant === '2-large';
+  const isMoto = printConfig.templateVariant === '2-moto';
   const widthPt = (canvasWidthMm * 2.834645).toFixed(2);
   const heightPt = (canvasHeightMm * 2.834645).toFixed(2);
   const scaleX = (stickerWidth / 45).toFixed(4);
-  const scaleY = (stickerHeight / (isThree ? 187.2 : isTwoLarge ? 147.3 : 130)).toFixed(4);
+  const scaleY = (stickerHeight / (isThree ? 187.2 : isTwoLarge ? 147.3 : isMoto ? 135.3 : 130)).toFixed(4);
 
   let stickersSvgContent = '';
 

@@ -174,9 +174,11 @@ export default function QrManagerView({ searchQuery = '' }) {
     const defaultH =
       printConfig.templateVariant === '3-stickers'
         ? 187.2
-        : printConfig.templateVariant === '2-large' || printConfig.templateVariant === '2-moto'
+        : printConfig.templateVariant === '2-large'
           ? 147.3
-          : 130;
+          : printConfig.templateVariant === '2-moto'
+            ? 135.3
+            : 130;
     setPrintConfig(prev => ({ ...prev, templateWidthMm: 45, templateHeightMm: defaultH }));
     setTemplateWidthInput(formatTemplateMeasure(45, templateUnit));
     setTemplateHeightInput(formatTemplateMeasure(defaultH, templateUnit));
@@ -1612,7 +1614,7 @@ export default function QrManagerView({ searchQuery = '' }) {
                         onClick={handleResetTemplateSize}
                         className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
                       >
-                        Restablecer (45 × {printConfig.templateVariant === '3-stickers' ? '187.2' : (printConfig.templateVariant === '2-large' || printConfig.templateVariant === '2-moto') ? '147.3' : '130'} mm)
+                        Restablecer (45 × {printConfig.templateVariant === '3-stickers' ? '187.2' : printConfig.templateVariant === '2-large' ? '147.3' : printConfig.templateVariant === '2-moto' ? '135.3' : '130'} mm)
                       </button>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
