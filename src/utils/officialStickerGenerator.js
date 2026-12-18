@@ -5,7 +5,7 @@ import rawTemplateSvg from '../assets/sticker_template.svg?raw';
 import rawTemplateSvg3 from '../assets/sticker_template_3.svg?raw';
 import rawTemplateSvg2Large from '../assets/sticker_template_2_large.svg?raw';
 import rawTemplateSvgMoto from '../assets/sticker_template_moto.svg?raw';
-import { textToOutlinedSvgPaths } from './arialBoldOutlines';
+import { textToOutlinedSvgPaths, measureArialBoldWidth } from './arialBoldOutlines';
 import {
   MOTO_TEMPLATE_VIEWBOX,
   MOTO_SHIELD_CUT_PATH_D,
@@ -13,8 +13,10 @@ import {
   MOTO_BOTTOM_TRANSFORM,
   MOTO_QR_BOX,
   MOTO_SKU_TEXT,
-  MOTO_EXTERNAL_CUT,
-  MOTO_BATCH_TEXT
+  MOTO_SHEET_EXT_BASE,
+  MOTO_BATCH_TEXT,
+  MOTO_BOTTOM_NOTE,
+  buildMotoExternalCutPathD
 } from './motoTemplateGeometry';
 import { renderVectorSvgToPdf, writeSvgPathToPdf } from './vectorSvgToPdf';
 
@@ -45,7 +47,9 @@ export const DEFAULT_PRINT_CONFIG = {
   batchCodeText: 'L1C',  // Texto personalizado del lote izquierdo
   showRightBatchCode: false, // Texto vertical lateral derecho centrado
   rightBatchCodeText: '',    // Texto personalizado lateral derecho
-  includeQr: true,       // Incluir los códigos QR y sus SKUs alfanuméricos
+  showBottomNote: false,     // Texto inferior configurable (máx. 2 líneas) entre sticker y "ESCANEA PARA"
+  bottomNoteText: '',        // Contenido del texto inferior (hasta 2 líneas)
+  includeQr: true,           // Incluir los códigos QR y sus SKUs alfanuméricos
   templateVariant: '2-stickers', // '2-stickers' (1 peq + 1 gde) | '2-large' (2 gdes) | '3-stickers' (1 peq + 2 gdes) | '2-moto' (Escudo 2 gdes)
   templateWidthMm: 45,   // Ancho físico oficial (mm)
   templateHeightMm: 130, // Alto físico oficial (mm)
@@ -54,10 +58,64 @@ export const DEFAULT_PRINT_CONFIG = {
 export const OFFICIAL_TEMPLATE_ASPECT = 45 / 130;
 export const OFFICIAL_TEMPLATE_ASPECT_3 = 45 / 187.2;
 export const OFFICIAL_TEMPLATE_ASPECT_2_LARGE = 45 / 147.3;
-export const OFFICIAL_TEMPLATE_ASPECT_MOTO = 45 / 135.3;
+export const OFFICIAL_TEMPLATE_ASPECT_MOTO = 45 / 136.3;
+
+/**
+ * Envuelve y limita el texto inferior configurable a un máximo de 2 líneas visibles,
+ * respetando saltos de línea explícitos (\n) y el ancho útil del sticker.
+ */
+export function resolveBottomNoteLines(printConfig = {}) {
+  if (!printConfig.showBottomNote) return [];
+  const raw = String(printConfig.bottomNoteText ?? '').replace(/\r/g, '');
+  if (!raw.trim()) return [];
+
+  const maxW = MOTO_BOTTOM_NOTE.maxWidth;
+  const fs = MOTO_BOTTOM_NOTE.fontSize;
+  const paragraphs = raw.split('\n').slice(0, 2);
+  const out = [];
+
+  for (const para of paragraphs) {
+    if (out.length >= 2) break;
+    const clean = para.replace(/\s+/g, ' ').trim();
+    if (!clean) continue;
+
+    if (measureArialBoldWidth(clean, fs) <= maxW || out.length === 1) {
+      out.push(clean);
+      continue;
+    }
+
+    const words = clean.split(' ');
+    let line1 = '';
+    let restIdx = words.length;
+    for (let i = 0; i < words.length; i++) {
+      const candidate = line1 ? `${line1} ${words[i]}` : words[i];
+      if (line1 && measureArialBoldWidth(candidate, fs) > maxW) {
+        restIdx = i;
+        break;
+      }
+      line1 = candidate;
+    }
+    out.push(line1);
+    const line2 = words.slice(restIdx).join(' ').trim();
+    if (line2 && out.length < 2) {
+      out.push(line2);
+    }
+  }
+
+  return out.slice(0, 2);
+}
+
+function getMotoExtraUnits(printConfig = {}) {
+  if (printConfig.templateVariant !== '2-moto') return 0;
+  const lines = resolveBottomNoteLines(printConfig);
+  if (lines.length === 0) return 0;
+  if (lines.length === 1) return MOTO_BOTTOM_NOTE.extra1Line;
+  return MOTO_BOTTOM_NOTE.extra2Lines;
+}
 
 /**
  * Resuelve medidas exactas de la plantilla oficial manteniendo la proporción según la variante
+ * y ampliando el alto dinámicamente en Escudo cuando Texto Inferior tiene 1 o 2 líneas.
  */
 export function resolveTemplateDimensionsMm(printConfig = {}) {
   const isThree = printConfig.templateVariant === '3-stickers';
@@ -67,14 +125,28 @@ export function resolveTemplateDimensionsMm(printConfig = {}) {
   const rawH = Number(printConfig.templateHeightMm);
 
   if (Number.isFinite(rawW) && rawW > 0 && Number.isFinite(rawH) && rawH > 0) {
-    return {
-      widthMm: Math.round(Math.max(15, Math.min(300, rawW)) * 10) / 10,
-      heightMm: Math.round(Math.max(40, Math.min(900, rawH)) * 10) / 10
-    };
+    const widthMm = Math.round(Math.max(15, Math.min(300, rawW)) * 10) / 10;
+    const baseHeightMm = Math.round(Math.max(40, Math.min(900, rawH)) * 10) / 10;
+    if (isMoto) {
+      const extraUnits = getMotoExtraUnits(printConfig);
+      if (extraUnits > 0) {
+        const effViewBoxH = MOTO_TEMPLATE_VIEWBOX.h + extraUnits;
+        const scaledH = Math.round(((widthMm * effViewBoxH) / MOTO_TEMPLATE_VIEWBOX.w) * 10) / 10;
+        return { widthMm, heightMm: Math.min(950, scaledH) };
+      }
+    }
+    return { widthMm, heightMm: baseHeightMm };
   }
   if (isThree) return { widthMm: 45, heightMm: 187.2 };
   if (isTwoLarge) return { widthMm: 45, heightMm: 147.3 };
-  if (isMoto) return { widthMm: 45, heightMm: 135.3 };
+  if (isMoto) {
+    const extraUnits = getMotoExtraUnits(printConfig);
+    const effViewBoxH = MOTO_TEMPLATE_VIEWBOX.h + extraUnits;
+    return {
+      widthMm: 45,
+      heightMm: Math.round(((45 * effViewBoxH) / MOTO_TEMPLATE_VIEWBOX.w) * 10) / 10
+    };
+  }
   return { widthMm: 45, heightMm: 130 };
 }
 
@@ -99,11 +171,53 @@ export function generateOfficialStickerSvg(sku, targetUrl, printConfig = {}) {
   const { widthMm, heightMm } = resolveTemplateDimensionsMm(config);
 
   if (isMoto) {
+    const noteLines = resolveBottomNoteLines(config);
+    const extraUnits = noteLines.length === 0
+      ? 0
+      : noteLines.length === 1
+        ? MOTO_BOTTOM_NOTE.extra1Line
+        : MOTO_BOTTOM_NOTE.extra2Lines;
+    const effViewBoxH = Number((MOTO_TEMPLATE_VIEWBOX.h + extraUnits).toFixed(3));
+    const extPathD = buildMotoExternalCutPathD(extraUnits);
+
     let svg = rawTemplateSvgMoto;
     svg = svg.replace(
-      /width="127\.559px"\s+height="383\.449px"\s+viewBox="0 0 127\.559 383\.449"/,
-      `width="${widthMm}mm" height="${heightMm}mm" viewBox="0 0 127.559 383.449"`
+      /width="127\.559px"\s+height="386\.283px"\s+viewBox="0 0 127\.559 386\.283"\s+enable-background="new 0 0 127\.559 386\.283"/,
+      `width="${widthMm}mm" height="${heightMm}mm" viewBox="0 0 127.559 ${effViewBoxH.toFixed(3)}" enable-background="new 0 0 127.559 ${effViewBoxH.toFixed(3)}"`
     );
+
+    if (extraUnits > 0) {
+      const p1 = (MOTO_SHEET_EXT_BASE.bottomPolyP1 + extraUnits).toFixed(3);
+      const p2 = (MOTO_SHEET_EXT_BASE.bottomPolyP2 + extraUnits).toFixed(3);
+      svg = svg.replace(
+        /<rect id="Base_Bg_Rect"([^>]*?)height="[^"]+"/,
+        `<rect id="Base_Bg_Rect"$1height="${effViewBoxH.toFixed(3)}"`
+      );
+      svg = svg.replace(
+        /<polygon id="Base_Bottom_Poly"([^>]*?)points="[^"]+"/,
+        `<polygon id="Base_Bottom_Poly"$1points="127.559,${p1} 0,${p2} 0,${effViewBoxH.toFixed(3)} 127.559,${effViewBoxH.toFixed(3)}"`
+      );
+      svg = svg.replace(
+        '<g id="Footer_Text_Group">',
+        `<g id="Footer_Text_Group" transform="translate(0 ${extraUnits.toFixed(3)})">`
+      );
+    }
+
+    if (noteLines.length > 0) {
+      const notePaths = noteLines.map((line, idx) =>
+        textToOutlinedSvgPaths(line, {
+          x: MOTO_BOTTOM_NOTE.cx,
+          y: MOTO_BOTTOM_NOTE.line1BaselineY + idx * MOTO_BOTTOM_NOTE.lineStep,
+          fontSize: MOTO_BOTTOM_NOTE.fontSize,
+          fill: '#000000',
+          anchor: 'middle',
+          precision: 3
+        })
+      ).join('\n\t');
+      svg = svg.replace('<!--BOTTOM_NOTE_PLACEHOLDER-->', `<g id="Bottom_Note_Group">\n\t${notePaths}\n\t</g>`);
+    } else {
+      svg = svg.replace('<!--BOTTOM_NOTE_PLACEHOLDER-->', '');
+    }
 
     if (config.includeQr !== false) {
       const qr = QRCode.create(url, { errorCorrectionLevel: 'H' });
@@ -146,12 +260,12 @@ export function generateOfficialStickerSvg(sku, targetUrl, printConfig = {}) {
 
     if (config.cutExternal) {
       svg = svg.replace(
-        /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" (d="M118\.138,380\.094[\s\S]*?118\.138,380\.094z")\/>/,
-        `<path id="CutContour_Externo" class="CutContour" fill="none" stroke="#FF00FF" stroke-width="${cutStrokeWidth}" stroke-miterlimit="10" $1/>`
+        /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" d="M118\.138,382\.928[\s\S]*?118\.138,382\.928z"\/>/,
+        `<path id="CutContour_Externo" class="CutContour" fill="none" stroke="#FF00FF" stroke-width="${cutStrokeWidth}" stroke-miterlimit="10" d="${extPathD}"/>`
       );
     } else {
       svg = svg.replace(
-        /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" d="M118\.138,380\.094[\s\S]*?118\.138,380\.094z"\/>/,
+        /<path fill="none" stroke="#F0047F" stroke-width="0\.1" stroke-miterlimit="10" d="M118\.138,382\.928[\s\S]*?118\.138,382\.928z"\/>/,
         ''
       );
     }
@@ -341,6 +455,18 @@ export function generateOfficialStickerSvg(sku, targetUrl, printConfig = {}) {
       const rightTag = `<text transform="matrix(0 -1.0007 1 0 118.5 184.373)" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="5.9887" fill="#000000">${rightText}</text>`;
       svg = svg.replace('</svg>', `${rightTag}\n</svg>`);
     }
+  }
+
+  // 3C. Texto inferior configurable (máx. 2 líneas) entre sticker inferior y "ESCANEA PARA"
+  const fallbackNoteLines = resolveBottomNoteLines(config);
+  if (fallbackNoteLines.length > 0) {
+    const baseLineY = isThree ? 487.8 : isTwoLarge ? 374.8 : 325.6;
+    const step = fallbackNoteLines.length === 2 ? 4.4 : 0;
+    const firstY = fallbackNoteLines.length === 2 ? baseLineY : baseLineY + 2.2;
+    const noteTags = fallbackNoteLines.map((line, idx) =>
+      `<text x="64.0" y="${(firstY + idx * step).toFixed(2)}" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="4.2" fill="#000000">${escapeXml(line)}</text>`
+    ).join('\n');
+    svg = svg.replace('</svg>', `${noteTags}\n</svg>`);
   }
 
   return svg;
@@ -657,10 +783,12 @@ function drawCutContoursToPdf(doc, originXMm, originYMm, widthMm, heightMm, prin
   const isMoto = printConfig.templateVariant === '2-moto';
 
   if (isMoto) {
+    const extraUnits = getMotoExtraUnits(printConfig);
+    const effViewBoxH = MOTO_TEMPLATE_VIEWBOX.h + extraUnits;
     const k = doc.internal.scaleFactor; // pt per mm
     const pageH = doc.internal.pageSize.getHeight();
     const sx = widthMm / MOTO_TEMPLATE_VIEWBOX.w;
-    const sy = heightMm / MOTO_TEMPLATE_VIEWBOX.h;
+    const sy = heightMm / effViewBoxH;
 
     const toPdfPt = (tr) => (x, y) => {
       const sheetX = tr.tx + x * tr.scale;
@@ -677,14 +805,14 @@ function drawCutContoursToPdf(doc, originXMm, originYMm, widthMm, heightMm, prin
     doc.setLineWidth(0.088); // 0.25 pt hairline estándar para RIP / plotter
 
     if (drawExt) {
-      const b = MOTO_EXTERNAL_CUT;
+      const extH = MOTO_SHEET_EXT_BASE.h + extraUnits;
       doc.roundedRect(
-        originXMm + (b.x * widthMm),
-        originYMm + (b.y * heightMm),
-        b.w * widthMm,
-        b.h * heightMm,
-        b.rx * widthMm,
-        b.ry * heightMm,
+        originXMm + ((MOTO_SHEET_EXT_BASE.x / MOTO_TEMPLATE_VIEWBOX.w) * widthMm),
+        originYMm + ((MOTO_SHEET_EXT_BASE.y / effViewBoxH) * heightMm),
+        (MOTO_SHEET_EXT_BASE.w / MOTO_TEMPLATE_VIEWBOX.w) * widthMm,
+        (extH / effViewBoxH) * heightMm,
+        (MOTO_SHEET_EXT_BASE.rx / MOTO_TEMPLATE_VIEWBOX.w) * widthMm,
+        (MOTO_SHEET_EXT_BASE.ry / effViewBoxH) * heightMm,
         'S'
       );
     }
@@ -1060,7 +1188,10 @@ export function generateCanvasRollMasterSvg(qrs, getBaseUrl, canvasConfig = {}, 
   const widthPt = (canvasWidthMm * 2.834645).toFixed(2);
   const heightPt = (canvasHeightMm * 2.834645).toFixed(2);
   const scaleX = (stickerWidth / 45).toFixed(4);
-  const scaleY = (stickerHeight / (isThree ? 187.2 : isTwoLarge ? 147.3 : isMoto ? 135.3 : 130)).toFixed(4);
+  const motoBaseHeightMm = isMoto
+    ? ((MOTO_TEMPLATE_VIEWBOX.h + getMotoExtraUnits(printConfig)) * 45) / MOTO_TEMPLATE_VIEWBOX.w
+    : 130;
+  const scaleY = (stickerHeight / (isThree ? 187.2 : isTwoLarge ? 147.3 : isMoto ? motoBaseHeightMm : 130)).toFixed(4);
 
   let stickersSvgContent = '';
 

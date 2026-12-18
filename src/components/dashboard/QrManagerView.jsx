@@ -10,6 +10,7 @@ import {
   OFFICIAL_TEMPLATE_ASPECT_3,
   OFFICIAL_TEMPLATE_ASPECT_2_LARGE,
   OFFICIAL_TEMPLATE_ASPECT_MOTO,
+  resolveTemplateDimensionsMm,
   calculateCanvasRollLayout,
   exportCanvasRollPdf,
   exportCanvasRollSvg
@@ -105,7 +106,9 @@ export default function QrManagerView({ searchQuery = '' }) {
     batchCodeText: 'L1C',  // Texto personalizado del lote izquierdo
     showRightBatchCode: false, // Mostrar texto lateral derecho centrado
     rightBatchCodeText: '',    // Texto personalizado lateral derecho
-    includeQr: true,       // Mostrar los 2 QR y su SKU alfanumérico
+    showBottomNote: false,     // Mostrar texto inferior configurable (máx. 2 líneas)
+    bottomNoteText: '',        // Texto inferior entre sticker y "ESCANEA PARA"
+    includeQr: true,           // Mostrar los 2 QR y su SKU alfanumérico
     templateWidthMm: 45,   // Ancho de plantilla en mm
     templateHeightMm: 130  // Alto de plantilla en mm
   });
@@ -177,15 +180,16 @@ export default function QrManagerView({ searchQuery = '' }) {
         : printConfig.templateVariant === '2-large'
           ? 147.3
           : printConfig.templateVariant === '2-moto'
-            ? 135.3
+            ? 136.3
             : 130;
     setPrintConfig(prev => ({ ...prev, templateWidthMm: 45, templateHeightMm: defaultH }));
     setTemplateWidthInput(formatTemplateMeasure(45, templateUnit));
     setTemplateHeightInput(formatTemplateMeasure(defaultH, templateUnit));
   };
 
-  const rawPreviewW = printConfig.templateWidthMm * 2.9;
-  const rawPreviewH = printConfig.templateHeightMm * 2.9;
+  const activeTemplateDims = resolveTemplateDimensionsMm(printConfig);
+  const rawPreviewW = activeTemplateDims.widthMm * 2.9;
+  const rawPreviewH = activeTemplateDims.heightMm * 2.9;
   const previewFitScale = Math.min(1, 210 / rawPreviewW, 410 / rawPreviewH);
   const previewCanvasCssW = Math.round(rawPreviewW * previewFitScale);
   const previewCanvasCssH = Math.round(rawPreviewH * previewFitScale);
@@ -1486,7 +1490,7 @@ export default function QrManagerView({ searchQuery = '' }) {
                     </span>
                     <div className="flex items-center gap-1.5">
                       <span className="text-[10.5px] font-semibold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-full">
-                        {formatTemplateMeasure(printConfig.templateWidthMm, templateUnit)} × {formatTemplateMeasure(printConfig.templateHeightMm, templateUnit)} {templateUnit}
+                        {formatTemplateMeasure(activeTemplateDims.widthMm, templateUnit)} × {formatTemplateMeasure(activeTemplateDims.heightMm, templateUnit)} {templateUnit}
                       </span>
                       <span className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full border ${
                         printConfig.includeQr
@@ -1614,7 +1618,7 @@ export default function QrManagerView({ searchQuery = '' }) {
                         onClick={handleResetTemplateSize}
                         className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
                       >
-                        Restablecer (45 × {printConfig.templateVariant === '3-stickers' ? '187.2' : printConfig.templateVariant === '2-large' ? '147.3' : printConfig.templateVariant === '2-moto' ? '135.3' : '130'} mm)
+                        Restablecer (45 × {printConfig.templateVariant === '3-stickers' ? '187.2' : printConfig.templateVariant === '2-large' ? '147.3' : printConfig.templateVariant === '2-moto' ? '136.3' : '130'} mm)
                       </button>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
@@ -1784,6 +1788,50 @@ export default function QrManagerView({ searchQuery = '' }) {
                         className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 uppercase font-bold text-slate-900 text-xs focus:outline-none focus:border-blue-600 disabled:cursor-not-allowed"
                       />
                     </div>
+                  </div>
+
+                  {/* Texto Inferior Configurable (Máx. 2 líneas entre sticker inferior y "ESCANEA PARA") */}
+                  <div className="bg-white p-3 rounded-xl border border-slate-200/80 flex flex-col gap-2.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                        <Tag className="w-3.5 h-3.5 text-[#4B2C84]" />
+                        Texto Inferior (Máx. 2 líneas)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPrintConfig(prev => ({ ...prev, showBottomNote: !prev.showBottomNote }))}
+                        className={`w-11 h-6 flex items-center rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
+                          printConfig.showBottomNote ? 'bg-blue-600' : 'bg-slate-300'
+                        }`}
+                      >
+                        <div className={`bg-white w-5 h-5 rounded-full shadow-md transform transition-transform ${
+                          printConfig.showBottomNote ? 'translate-x-5' : 'translate-x-0'
+                        }`} />
+                      </button>
+                    </div>
+
+                    {printConfig.showBottomNote && (
+                      <div className="flex flex-col gap-1">
+                        <textarea
+                          rows={2}
+                          maxLength={80}
+                          value={printConfig.bottomNoteText}
+                          onChange={(e) => {
+                            const normalized = e.target.value.replace(/\r/g, '').toUpperCase();
+                            const clamped = normalized.split('\n').slice(0, 2).join('\n');
+                            setPrintConfig(prev => ({ ...prev, bottomNoteText: clamped }));
+                          }}
+                          placeholder={"Ej. PEGAR EN LUGAR VISIBLE\nCONSERVAR LIMPIO EL QR"}
+                          className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 uppercase font-bold text-slate-900 text-xs leading-snug resize-none focus:outline-none focus:border-blue-600 focus:bg-white"
+                        />
+                        <div className="flex items-center justify-between text-[10.5px] text-slate-500">
+                          <span>Se expande automáticamente entre el escudo inferior y &quot;Escanea para solicitar asistencia&quot;</span>
+                          <span className="font-semibold shrink-0 ml-2">
+                            {(printConfig.bottomNoteText || '').split('\n').length}/2 líneas
+                          </span>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
